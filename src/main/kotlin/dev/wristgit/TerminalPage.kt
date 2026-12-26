@@ -9,10 +9,13 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.widget.EditText
+import android.widget.ImageView
+import android.widget.Switch
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.ProgressBar
@@ -21,26 +24,48 @@ import android.widget.TextClock
 import android.widget.TextView
 import kotlin.math.roundToInt
 
-private val pink = 0xffff6699.toInt()
-private val blush = 0xffffb3ca.toInt()
-private val ink = 0xff260912.toInt()
+private val ink = 0xff161116.toInt()
 private val white = 0xfff6edf1.toInt()
 private val muted = 0xffc0b5bb.toInt()
 private val surface = 0xff262626.toInt()
 private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
-internal class TerminalPage(context: Context) : ScrollView(context) {
+internal class TerminalPage(context: Context) : LinearLayout(context) {
+    private val prefs = Preferences(context)
+    private val palette = prefs[Options.palette]
+    private val accent = palette.accent
+    private val light = palette.light
+    private val tone = Color.rgb(Color.red(accent) / 5, Color.green(accent) / 5, Color.blue(accent) / 5)
+    private val font = prefs[Options.font] / 100f
+    private val compact = prefs[Options.compact]
+    private val clock = prefs[Options.clock]
+    private val rotaryStep = prefs[Options.rotary]
+    private val haptics = prefs[Options.haptics]
     val round = Build.VERSION.SDK_INT >= 23 && resources.configuration.isScreenRound
+    private val curve = round && prefs[Options.curve]
+    val navigation = LinearLayout(context).apply { orientation = VERTICAL }
+    val body = object : ScrollView(context) {
+        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+            super.onScrollChanged(l, t, oldl, oldt)
+            if (curve) updateCurve()
+        }
+    }
+    var strip: TabStrip? = null
+        private set
+
     private val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).roundToInt()
 
     init {
-        isVerticalScrollBarEnabled = !round
-        overScrollMode = OVER_SCROLL_NEVER
+        orientation = VERTICAL
+        body.isVerticalScrollBarEnabled = !round
+        body.overScrollMode = OVER_SCROLL_NEVER
         descendantFocusability = FOCUS_BEFORE_DESCENDANTS
         isFocusableInTouchMode = true
-        addView(rows)
-        if (round) {
+        addView(navigation, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        body.addView(rows)
+        addView(body, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        if (curve) {
             rows.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateCurve() }
         }
     }
@@ -48,18 +73,17 @@ internal class TerminalPage(context: Context) : ScrollView(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val side = if (round) w / 11 else dp(6)
-        rows.setPadding(side, if (round) w / 8 else dp(2), side, if (round) w / 5 else dp(10))
+        val available = MeasureSpec.getSize(heightMeasureSpec)
+        // Leave room for the editor when the on-screen keyboard resizes the window.
+        navigation.visibility = if (available < dp(120) && findFocus() is EditText) GONE else VISIBLE
+        navigation.setPadding(side, if (round) w / 9 else dp(2), side, dp(2))
+        rows.setPadding(side, 0, side, if (round) w / 5 else dp(10))
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-    }
-
-    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
-        super.onScrollChanged(l, t, oldl, oldt)
-        if (round) updateCurve()
     }
 
     private fun updateCurve() {
         if (height == 0) return
-        val center = scrollY + height / 2f
+        val center = body.scrollY + height / 2f - body.top
         for (i in 0 until rows.childCount) {
             val row = rows.getChildAt(i)
             val scale = rowScale(row.top, row.bottom, center, height)
@@ -73,7 +97,7 @@ internal class TerminalPage(context: Context) : ScrollView(context) {
         if (Build.VERSION.SDK_INT >= 26 && event.action == MotionEvent.ACTION_SCROLL &&
             event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)
         ) {
-            scrollBy(0, (-event.getAxisValue(MotionEvent.AXIS_SCROLL) * dp(42)).roundToInt())
+            body.scrollBy(0, (-event.getAxisValue(MotionEvent.AXIS_SCROLL) * dp(rotaryStep)).roundToInt())
             return true
         }
         return super.onGenericMotionEvent(event)
@@ -85,15 +109,18 @@ internal class TerminalPage(context: Context) : ScrollView(context) {
     }
 
     private fun View.tap(fill: Int, radius: Int, action: () -> Unit) {
-        background = RippleDrawable(ColorStateList.valueOf(0x44ffb3ca), shape(fill, radius), null)
+        background = RippleDrawable(ColorStateList.valueOf((light and 0xffffff) or 0x44000000), shape(fill, radius), null)
         isFocusable = true
-        setOnClickListener { action() }
+        setOnClickListener {
+            if (haptics) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            action()
+        }
     }
 
     private fun text(value: String, size: Int, color: Int, bold: Boolean = false) =
         TextView(context).apply {
             text = value
-            textSize = size.toFloat()
+            textSize = size * font
             setTextColor(color)
             if (bold) typeface = medium
             gravity = Gravity.CENTER_VERTICAL
@@ -111,7 +138,7 @@ internal class TerminalPage(context: Context) : ScrollView(context) {
             gravity = Gravity.CENTER_VERTICAL
             val inset = if (round) dp(13) else dp(4)
             setPadding(inset, 0, inset, 0)
-            minimumHeight = dp(32)
+            minimumHeight = dp(if (round) 28 else 32)
             if (back != null) tap(Color.TRANSPARENT, 18, back)
         }
         val label = text(if (back == null) title else "‹  $title", 14, white, true).apply {
@@ -120,41 +147,38 @@ internal class TerminalPage(context: Context) : ScrollView(context) {
             setPadding(0, 0, dp(4), 0)
         }
         bar.addView(label, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(TextClock(context).apply {
-            format12Hour = "h:mm"
-            format24Hour = "HH:mm"
-            textSize = 12f
+        if (clock != "off") bar.addView(TextClock(context).apply {
+            format12Hour = if (clock == "24") "HH:mm" else "h:mm"
+            format24Hour = if (clock == "12") "h:mm" else "HH:mm"
+            textSize = 12f * font.coerceAtMost(1.1f)
             typeface = medium
-            setTextColor(blush)
+            setTextColor(light)
         })
-        append(bar, 0)
+        navigation.addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     fun tabs(labels: List<String>, current: Int, select: (Int) -> Unit) {
-        val track = LinearLayout(context).apply {
+        val track = TabStrip(context).apply {
             background = shape(0xff1d1b1c.toInt(), 40).apply { setStroke(dp(1), 0x33ebe0e2) }
             val pad = dp(3)
             setPadding(pad, pad, pad, pad)
         }
         labels.forEachIndexed { index, name ->
-            val active = index == current
-            val item = text(name, 12, if (active) ink else muted, active).apply {
+            val item = text(name, 12, muted, true).apply {
                 gravity = Gravity.CENTER
-                isSelected = active
+                maxLines = 1
+                isSelected = index == current
                 tap(Color.TRANSPARENT, 40) { select(index) }
-                if (active) {
-                    background = GradientDrawable(
-                        GradientDrawable.Orientation.TL_BR, intArrayOf(pink, blush)
-                    ).apply { cornerRadius = dp(40).toFloat() }
-                }
             }
-            track.addView(item, LayoutParams(0, dp(34), 1f))
+            track.addView(item, LayoutParams(0, dp(if (round) 30 else 34), 1f))
         }
-        append(track, 1)
+        track.bind(labels, current, accent, light, ink)
+        strip = track
+        navigation.addView(track, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     fun section(title: String) {
-        append(text(title, 12, blush, true).apply { setPadding(dp(10), dp(4), 0, 0) })
+        append(text(title, 12, light, true).apply { setPadding(dp(10), dp(4), 0, 0) })
     }
 
     fun message(value: String, size: Int = 13, highlight: Boolean = false) {
@@ -164,11 +188,40 @@ internal class TerminalPage(context: Context) : ScrollView(context) {
         })
     }
 
+    fun resetBody() {
+        rows.removeAllViews()
+        body.scrollTo(0, 0)
+    }
+
+    fun document(source: Boolean): TextView {
+        val view = text("", 14, white).apply {
+            textSize = if (source) (12f * font) else prefs[Options.readerSize].toFloat()
+            if (source) typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setLineSpacing(0f, 1.14f)
+            setTextColor(white)
+            setLinkTextColor(light)
+            setPadding(dp(9), dp(10), dp(9), dp(10))
+            background = shape(0xff171719.toInt(), 14)
+        }
+        append(view)
+        return view
+    }
+
+    fun reader(value: String, size: Int) {
+        append(text(value, size, white).apply {
+            textSize = size.toFloat()
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = shape(surface)
+        })
+    }
+
     fun code(value: String) {
-        append(text(value, 21, blush, true).apply {
+        append(text(value, 21, light, true).apply {
             gravity = Gravity.CENTER
+            textSize = 21f
             typeface = Typeface.MONOSPACE
-            background = shape(0xff381d28.toInt())
+            background = shape(tone)
             setPadding(0, dp(9), 0, dp(9))
         })
     }
@@ -178,7 +231,7 @@ internal class TerminalPage(context: Context) : ScrollView(context) {
             gravity = Gravity.CENTER
             minimumHeight = dp(58)
             addView(ProgressBar(context).apply {
-                indeterminateTintList = ColorStateList.valueOf(pink)
+                indeterminateTintList = ColorStateList.valueOf(accent)
             }, LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(7) })
             addView(text(title, 12, muted))
         }
@@ -190,22 +243,75 @@ internal class TerminalPage(context: Context) : ScrollView(context) {
 
     fun input(field: EditText) {
         field.apply {
-            background = shape(0xff201c1e.toInt(), 24).apply { setStroke(dp(1), 0x77ffb3ca) }
+            background = shape(0xff201c1e.toInt(), 24).apply { setStroke(dp(1), (light and 0xffffff) or 0x77000000) }
             setPadding(dp(14), dp(8), dp(14), dp(8))
             minimumHeight = dp(44)
             setTextColor(white)
             setHintTextColor(muted)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * font)
         }
         append(field, 8)
     }
 
     fun button(title: String, primary: Boolean = false, action: () -> Unit) {
-        append(text(title, 14, if (primary) ink else blush, true).apply {
+        append(text(title, 14, if (primary) ink else light, true).apply {
             gravity = Gravity.CENTER
             minimumHeight = dp(44)
             setPadding(dp(10), dp(6), dp(10), dp(6))
-            tap(if (primary) pink else 0xff36232b.toInt(), 40, action)
+            tap(if (primary) accent else tone, 40, action)
         })
+    }
+
+    fun setting(
+        title: String,
+        value: String = "",
+        icon: Int? = null,
+        checked: Boolean? = null,
+        selected: Boolean? = null,
+        swatch: Int? = null,
+        action: () -> Unit
+    ) {
+        val row = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(46)
+            setPadding(dp(11), dp(7), dp(11), dp(7))
+            tap(if (selected == true) tone else surface, 18, action)
+            isSelected = selected == true
+        }
+        if (icon != null || swatch != null) {
+            row.addView(ImageView(context).apply {
+                if (icon != null) {
+                    setImageResource(icon)
+                    setColorFilter(light)
+                }
+                if (swatch != null) background = shape(swatch, 20)
+            }, LayoutParams(dp(19), dp(19)).apply { marginEnd = dp(8) })
+        }
+        row.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text(title, 14, white, true))
+            if (value.isNotEmpty()) addView(text(value, 12, light).apply {
+                setPadding(0, dp(3), 0, 0)
+            })
+        }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        if (checked != null) {
+            row.contentDescription = title + if (checked) "，开启" else "，关闭"
+            row.addView(Switch(context).apply {
+                isChecked = checked
+                isClickable = false
+                isFocusable = false
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                if (Build.VERSION.SDK_INT >= 23) {
+                    thumbTintList = ColorStateList.valueOf(if (checked) accent else muted)
+                    trackTintList = ColorStateList.valueOf(if (checked) tone else 0xff555555.toInt())
+                }
+            })
+        } else if (selected != false) {
+            row.addView(text(if (selected == true) "✓" else "›", 18, light, true).apply {
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            })
+        }
+        append(row, if (compact) 3 else 5)
     }
 
     fun card(
@@ -215,12 +321,14 @@ internal class TerminalPage(context: Context) : ScrollView(context) {
         val card = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(46)
-            setPadding(dp(12), dp(9), dp(12), dp(9))
+            val pad = dp(if (compact) 5 else 9)
+            setPadding(dp(12), pad, dp(12), pad)
             if (action == null) background = shape(surface) else tap(surface, 18, action)
         }
         if (icon != null) {
-            card.addView(android.widget.ImageView(context).apply {
+            card.addView(ImageView(context).apply {
                 setImageResource(icon)
+                if (icon != R.drawable.ic_watch) setColorFilter(light)
             }, LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(9) })
         }
         val body = LinearLayout(context).apply {
@@ -234,15 +342,15 @@ internal class TerminalPage(context: Context) : ScrollView(context) {
             if (caption.isNotBlank()) addView(text(caption, 12, muted).apply {
                 setPadding(0, dp(4), 0, 0)
                 if (action != null) {
-                    maxLines = 3
+                    maxLines = if (compact) 1 else 3
                     ellipsize = TextUtils.TruncateAt.END
                 }
             })
-            if (meta.isNotBlank()) addView(text(meta, 11, blush, true).apply {
+            if (meta.isNotBlank()) addView(text(meta, 11, light, true).apply {
                 setPadding(0, dp(6), 0, 0)
             })
         }
         card.addView(body, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        append(card)
+        append(card, if (compact) 3 else 5)
     }
 }

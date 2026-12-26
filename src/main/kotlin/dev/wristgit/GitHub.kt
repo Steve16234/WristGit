@@ -1,5 +1,6 @@
 package dev.wristgit
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -11,13 +12,18 @@ internal fun String.formEncoded(): String = URLEncoder.encode(this, "UTF-8")
 internal object GitHub {
     class Unauthorized : IOException("凭据无效或已过期")
 
+    class NotFound : IOException("内容不存在或无权访问")
+
     fun get(path: String, token: String) =
-        request("https://api.github.com$path", token = token)
+        JSONObject(request("https://api.github.com$path", token = token))
+
+    fun list(path: String, token: String) =
+        JSONArray(request("https://api.github.com$path", token = token))
 
     fun post(endpoint: String, form: String) =
-        request("https://github.com/login/$endpoint", form = form)
+        JSONObject(request("https://github.com/login/$endpoint", form = form))
 
-    private fun request(url: String, token: String = "", form: String? = null): JSONObject {
+    private fun request(url: String, token: String = "", form: String? = null): String {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             with(connection) {
@@ -35,8 +41,9 @@ internal object GitHub {
                     outputStream.use { it.write(form.toByteArray()) }
                 }
                 return when (val code = responseCode) {
-                    200 -> inputStream.bufferedReader().use { JSONObject(it.readText()) }
+                    200 -> inputStream.bufferedReader().use { it.readText() }
                     401 -> throw Unauthorized()
+                    404 -> throw NotFound()
                     403, 429 -> throw IOException("访问受限，请稍后再试")
                     else -> throw IOException("GitHub HTTP $code")
                 }
