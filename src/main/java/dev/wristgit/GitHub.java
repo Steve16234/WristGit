@@ -20,7 +20,7 @@ final class GitHub {
         c.setReadTimeout(12000);
         c.setInstanceFollowRedirects(false);
         c.setUseCaches(false);
-        c.setRequestProperty("User-Agent","WristGit/0.2");
+        c.setRequestProperty("User-Agent","WristGit/0.2.1");
         c.setRequestProperty("Accept","application/json");
         if(!token.isEmpty()) c.setRequestProperty("Authorization","Bearer "+token);
         try {

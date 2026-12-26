@@ -133,7 +133,7 @@ public class MainActivity extends Activity {
                         else {
                             String body=row.isNull("body")?"暂无正文":row.optString("body");
                             card("#"+row.optInt("number")+"  "+row.optString("title"),
-                                row.optJSONObject("user").optString("login")+" · 点击阅读",
+                                (row.isNull("user")?"已注销用户":row.optJSONObject("user").optString("login"))+" · 点击阅读",
                                 ()->new android.app.AlertDialog.Builder(this).setMessage(body).setPositiveButton("关闭",null).show());
                         }
                     }
@@ -161,7 +161,7 @@ public class MainActivity extends Activity {
         version++;
         if(auth!=null)auth.cancel(true);
         auth=null;
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
     void account(){
         if(!session.token.isEmpty()){
@@ -226,6 +226,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     if(id!=version)return;
                     list.removeAllViews();
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     list.addView(label(message,14,WHITE));
                     card("重试","",()->loginForm(device));
                     card("返回我的","",this::render);
@@ -244,6 +245,7 @@ public class MainActivity extends Activity {
         runOnUiThread(()->{
             if(id!=version)return;
             list.removeAllViews();
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             list.addView(label("手机访问",12,GRAY));
             list.addView(label("github.com/login/device",13,WHITE));
             list.addView(label(code,21,GREEN));
