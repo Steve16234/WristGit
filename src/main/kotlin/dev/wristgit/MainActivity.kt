@@ -66,6 +66,7 @@ class MainActivity : Activity() {
     }
 
     private fun applyPreferences() {
+        GitHub.configureRelay(prefs[Options.acceleration], prefs.relayConfig())
         pager.swipeEnabled = prefs[Options.swipe]
         pager.animationScale = prefs[Options.animation] / 100f
         if (loginVisible || prefs[Options.secure]) window.addFlags(FLAG_SECURE)
@@ -73,7 +74,7 @@ class MainActivity : Activity() {
     }
 
     private fun openSettings() {
-        val screen = SettingsScreen(pager, prefs, favorites, ::applyPreferences) {
+        val screen = SettingsScreen(pager, prefs, favorites, ::applyPreferences, pool) {
             destination(null, 2)
         }
         settings = screen

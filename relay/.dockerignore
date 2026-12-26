@@ -1,0 +1,4 @@
+*
+!server/
+!server/go.mod
+!server/*.go

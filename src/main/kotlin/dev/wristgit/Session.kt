@@ -17,7 +17,7 @@ private const val ALIAS = "WristGit.session"
 private const val PROVIDER = "AndroidKeyStore"
 private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
-internal class Session(private val prefs: SharedPreferences) {
+internal class Session(private val prefs: SharedPreferences, private val alias: String = ALIAS) {
     var token = ""
         private set
     var login = ""
@@ -46,9 +46,9 @@ internal class Session(private val prefs: SharedPreferences) {
     @TargetApi(23)
     private fun key(): SecretKey {
         val store = KeyStore.getInstance(PROVIDER).apply { load(null) }
-        if (store.containsAlias(ALIAS)) return store.getKey(ALIAS, null) as SecretKey
+        if (store.containsAlias(alias)) return store.getKey(alias, null) as SecretKey
         val spec = KeyGenParameterSpec.Builder(
-            ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
         ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .build()

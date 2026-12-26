@@ -57,6 +57,7 @@ internal object Options {
         "updated" to "最近更新", "created" to "最新创建", "comments" to "评论最多")
     val readerSize = Option("readerSize", "正文字号", 16,
         13 to "小", 16 to "标准", 19 to "大", 22 to "特大")
+    val acceleration = flag("acceleration", "使用 GitHub 加速线路", false)
     val secure = flag("secure", "全局禁止截屏", false)
     val keepCode = flag("keepCode", "设备码页面常亮")
     val confirmLogout = flag("confirmLogout", "退出登录前确认", true)
@@ -64,6 +65,34 @@ internal object Options {
 
 internal class Preferences(context: Context) {
     private val store = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
+    private val relaySecret by lazy {
+        Session(context.getSharedPreferences("relay-secret", Context.MODE_PRIVATE), "WristGit.relay")
+    }
+
+    fun relayAddress() = store.getString("relay.address", "").orEmpty()
+    fun relayFingerprint() = store.getString("relay.fingerprint", "").orEmpty()
+    private fun relayIdentity(config: RelayConfig) = config.address + "|" + config.fingerprint
+    fun relayConfig(): RelayConfig? = runCatching {
+        val config = RelayConfig.parse(relayAddress(), relayFingerprint(), relaySecret.token)
+        // A crash between credential storage and preferences must never send a
+        // newly entered token to the old, separately stored relay destination.
+        require(relaySecret.login == relayIdentity(config))
+        config
+    }.getOrNull()
+
+    fun saveRelay(address: String, fingerprint: String, token: String): RelayConfig {
+        val old = relayConfig()
+        val config = RelayConfig.parse(address, fingerprint, token.ifBlank { old?.token.orEmpty() })
+        require(token.isNotBlank() || (old != null && config.sameDestination(old))) {
+            "更换线路地址或证书时必须重新输入访问令牌"
+        }
+        relaySecret.save(relayIdentity(config), config.token)
+        store.edit().putString("relay.address", config.address)
+            .putString("relay.fingerprint", config.fingerprint).apply()
+        return config
+    }
+
+    fun relayPersistent() = relaySecret.persistent
 
     operator fun <T : Any> get(option: Option<T>): T =
         option.resolve(store.getString(option.key, null))
@@ -75,7 +104,10 @@ internal class Preferences(context: Context) {
 
     fun <T : Any> label(option: Option<T>) = option.label(get(option))
 
-    fun reset() = store.edit().clear().apply()
+    fun reset() {
+        store.edit().clear().apply()
+        relaySecret.clear()
+    }
 
     fun queries() = Queries(
         get(Options.topic), get(Options.discoverSort), get(Options.searchSort),

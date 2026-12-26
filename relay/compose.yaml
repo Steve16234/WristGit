@@ -1,0 +1,31 @@
+name: wristgit-relay
+services:
+  relay:
+    build: .
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${WRISTGIT_RELAY_BIND:-127.0.0.1}:${WRISTGIT_RELAY_PORT:-14312}:8443/tcp"
+    user: "65532:65532"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: 0.5
+    mem_limit: 64m
+    pids_limit: 64
+    stop_grace_period: 5s
+    volumes:
+      - type: bind
+        source: ./secrets/token
+        target: /run/wristgit-relay/token
+        read_only: true
+      - type: bind
+        source: ./secrets/cert.pem
+        target: /run/wristgit-relay/cert.pem
+        read_only: true
+      - type: bind
+        source: ./secrets/key.pem
+        target: /run/wristgit-relay/key.pem
+        read_only: true

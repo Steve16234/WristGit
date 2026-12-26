@@ -2,6 +2,10 @@ package dev.wristgit
 
 import android.content.SharedPreferences
 import android.os.Build
+import android.app.Activity
+import android.text.InputType
+import android.widget.EditText
+import java.util.concurrent.Executor
 import android.widget.Toast
 
 /** Each screen is rebuilt on return so a new palette or text size applies to its parent too. */
@@ -10,6 +14,7 @@ internal class SettingsScreen(
     private val prefs: Preferences,
     private val favorites: SharedPreferences,
     private val applyChanges: () -> Unit,
+    private val executor: Executor,
     private val account: () -> Slide
 ) {
     private class Screen(val title: String, val content: TerminalPage.() -> Unit) {
@@ -23,6 +28,7 @@ internal class SettingsScreen(
     fun open() = push("设置") {
         setting("外观与显示", icon = R.drawable.ic_palette) { appearance() }
         setting("操作与启动", icon = R.drawable.ic_gesture) { interaction() }
+        setting("GitHub 加速线路", if (prefs[Options.acceleration]) "已开启" else "已关闭", icon = R.drawable.ic_repo) { network() }
         setting("仓库与搜索", icon = R.drawable.ic_repo) { browsing() }
         setting("Issue 与 PR", icon = R.drawable.ic_issue) { issues() }
         setting("隐私与数据", icon = R.drawable.ic_lock) { privacy() }
@@ -100,6 +106,85 @@ internal class SettingsScreen(
         toggle(Options.haptics)
         if (Build.VERSION.SDK_INT >= 26) choice(Options.rotary)
         message("关闭滑动后仍可点标签切页，点标题返回。启动页面在下次打开时生效。", 12)
+    }
+
+    private fun network() = push("GitHub 加速线路") {
+        val enabled = prefs[Options.acceleration]
+        val config = prefs.relayConfig()
+        setting("使用加速线路", checked = enabled) {
+            if (enabled) {
+                prefs[Options.acceleration] = false
+                applyChanges()
+                refresh()
+            } else if (config == null) {
+                editRelay()
+            } else {
+                prefs[Options.acceleration] = true
+                applyChanges()
+                refresh()
+            }
+        }
+        setting("线路配置", prefs.relayAddress().ifBlank { "未配置" }, icon = R.drawable.ic_key) {
+            editRelay()
+        }
+        if (enabled && config == null) message("线路配置不完整；请重新配置或关闭。", 12)
+        if (config != null) {
+            lateinit var test: android.view.View
+            test = button("测试线路（不传登录凭据）") {
+                test.isEnabled = false
+                executor.execute {
+                    val result = runCatching { GitHub.testRelay(config) }
+                    val activity = context as Activity
+                    activity.runOnUiThread {
+                        if (!test.isAttachedToWindow || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                        test.isEnabled = true
+                        val text = result.fold(
+                            { "已连接 GitHub · ${it}ms" },
+                            { it.message ?: "线路连接失败" }
+                        )
+                        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        message("启用时，首页、搜索、仓库浏览、登录与 Issue API 经加密线路访问 GitHub，仍验证 GitHub 原始 HTTPS 证书。连接失败不会自动切回直连。系统下载管理器仍使用系统网络。", 12)
+        if (config != null && !prefs.relayPersistent()) message("设备不支持加密保存访问令牌，重启应用后需重新输入。", 12)
+    }
+
+    private fun editRelay() = push("配置加速线路") {
+        fun field(label: String, initial: String, secret: Boolean = false): EditText {
+            val editor = EditText(context).apply {
+                hint = label
+                textSize = 12f
+                setSingleLine()
+                isSaveEnabled = !secret
+                inputType = InputType.TYPE_CLASS_TEXT or
+                    if (secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_URI
+                setText(initial)
+            }
+            input(editor)
+            return editor
+        }
+        section("TLS 线路地址")
+        val address = field("服务器:端口", prefs.relayAddress())
+        section("证书 SHA-256 指纹")
+        val pin = field("64 位十六进制指纹", prefs.relayFingerprint())
+        section("访问令牌")
+        val token = field(if (prefs.relayConfig() != null) "留空保留原令牌" else "64 位访问令牌", "", secret = true)
+        message("仅填写自己信任的服务端配置。更换地址或指纹需要重新输入令牌。", 12)
+        button("保存并开启", primary = true) {
+            try {
+                prefs.saveRelay(address.text.toString(), pin.text.toString(), token.text.toString())
+                token.setText("")
+                prefs[Options.acceleration] = true
+                applyChanges()
+                (context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as
+                    android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(token.windowToken, 0)
+                back()
+            } catch (e: IllegalArgumentException) {
+                Toast.makeText(context, e.message ?: "线路配置无效", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun browsing() = push("仓库与搜索") {

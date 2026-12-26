@@ -3,13 +3,25 @@ package dev.wristgit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
-import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
 internal fun String.formEncoded(): String = URLEncoder.encode(this, "UTF-8")
 
 internal object GitHub {
+    @Volatile private var relay = RelayState()
+    val accelerationEnabled get() = relay.enabled
+
+    fun configureRelay(enabled: Boolean, config: RelayConfig?) {
+        relay = RelayState(enabled, config)
+    }
+
+    fun testRelay(config: RelayConfig): Long {
+        val start = System.nanoTime()
+        request("https://api.github.com/rate_limit", route = RelayState(true, config))
+        return (System.nanoTime() - start) / 1_000_000
+    }
+
     class Unauthorized : IOException("凭据无效或已过期")
 
     class NotFound : IOException("内容不存在或无权访问")
@@ -29,15 +41,16 @@ internal object GitHub {
         }
 
     private fun request(url: String, token: String = "", form: String? = null,
-                        json: String? = null): String {
-        val connection = URL(url).openConnection() as HttpURLConnection
+                        json: String? = null, route: RelayState = relay): String {
+        val handle = route.open(URL(url))
+        val connection = handle.connection
         try {
             with(connection) {
                 connectTimeout = 9000
                 readTimeout = 12000
                 instanceFollowRedirects = false
                 useCaches = false
-                setRequestProperty("User-Agent", "WristGit/0.3.0")
+                setRequestProperty("User-Agent", "WristGit/0.4.0")
                 setRequestProperty("Accept", "application/json")
                 if (token.isNotEmpty()) setRequestProperty("Authorization", "Bearer $token")
                 if (json != null) {
@@ -66,8 +79,12 @@ internal object GitHub {
                     else -> throw IOException("GitHub HTTP $code")
                 }
             }
+        } catch (e: IOException) {
+            val reason = handle.relayFailure
+            if (reason != null) throw IOException(reason, e)
+            throw e
         } finally {
-            connection.disconnect()
+            handle.close()
         }
     }
 }

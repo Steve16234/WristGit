@@ -99,8 +99,22 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/wristgit-release.jks"
 
+  relay:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: relay/server/go.mod
+          cache: false
+      - name: Test isolated TLS relay
+        working-directory: relay/server
+        run: go test -race ./...
+
   release:
-    needs: apk
+    needs: [apk, relay]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

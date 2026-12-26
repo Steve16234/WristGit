@@ -206,7 +206,8 @@ internal class RepositoryBrowser(
     private fun confirm(download: Download) = open("确认下载") { page ->
         page.card(download.filename(), bytesLabel(download.size), "保存到系统下载目录")
         if (download.valid()) {
-            page.button("开始下载", primary = true) {
+            if (GitHub.accelerationEnabled) page.message("系统下载管理器不使用应用内加速线路；继续将使用系统网络。", 12)
+            page.button(if (GitHub.accelerationEnabled) "使用系统网络下载" else "开始下载", primary = true) {
                 downloads.start(download)
                 back()
             }
