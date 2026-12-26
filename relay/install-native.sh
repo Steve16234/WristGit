@@ -9,14 +9,14 @@ for c in curl openssl ss systemctl awk grep sed sha256sum tar mkdir install mkte
     command -v "$c" >/dev/null || die "缺少依赖：$c"
 done
 [[ -d /run/systemd/system ]] || die '需要运行中的 systemd'
-[[ $(systemctl --version | awk 'NR==1 {print $2}') -ge 247 ]] || die '需要 systemd 247 或更新版本'
+[[ $(systemctl --version | awk 'NR==1 {print $2}') -ge 245 ]] || die '需要 systemd 245 或更新版本'
 service=wristgit-relay.service
 program=/opt/wristgit-relay
 config=/etc/wristgit-relay
 unit=/etc/systemd/system/$service
 port=14312
 check_free() {
-    for p in "$program" "$config" "$unit"; do
+    for p in "$program" "$config" "$unit" /run/wristgit-relay; do
         [[ ! -e "$p" && ! -L "$p" ]] || die "$p 已存在，不覆盖"
     done
     [[ $(systemctl show -p LoadState --value "$service" 2>/dev/null || true) == not-found ]] || die '同名 systemd 服务已存在或无法检查'
@@ -55,8 +55,8 @@ for f in go.mod main.go main_test.go; do
 done
 fetch "$base/setup.sh" "$work/setup.sh"
 cd "$work/server"
-# Adapt only the native listener and systemd credential locations.
-sed -i 's|"/run/wristgit-relay/|os.Getenv("CREDENTIALS_DIRECTORY") + "/|g; s|":8443"|":14312"|' main.go
+# The server reads its credentials from the original fixed /run path.
+sed -i 's|":8443"|":14312"|' main.go
 nice -n 15 "$compiler" test -p 1 ./...
 nice -n 15 "$compiler" build -p 1 -trimpath -ldflags='-s -w' -o "$work/relay" .
 cd "$work"
@@ -66,9 +66,12 @@ check_free
 mkdir -m 755 "$program"
 mkdir -m 700 "$config"
 install -m 755 "$work/relay" "$program/relay"
-for f in token cert.pem key.pem cert_sha256.txt; do
-    install -m 600 "$work/secrets/$f" "$config/$f"
+for f in token cert.pem key.pem; do
+    # Host access is blocked by the enclosing root-only directory; the service
+    # can read these files only through its private read-only bind mounts.
+    install -m 444 "$work/secrets/$f" "$config/$f"
 done
+install -m 600 "$work/secrets/cert_sha256.txt" "$config/cert_sha256.txt"
 (set -o noclobber; cat > "$unit" <<'UNIT'
 [Unit]
 Description=WristGit private GitHub relay
@@ -78,9 +81,11 @@ After=network-online.target
 Type=simple
 ExecStart=/opt/wristgit-relay/relay
 DynamicUser=yes
-LoadCredential=token:/etc/wristgit-relay/token
-LoadCredential=cert.pem:/etc/wristgit-relay/cert.pem
-LoadCredential=key.pem:/etc/wristgit-relay/key.pem
+RuntimeDirectory=wristgit-relay
+RuntimeDirectoryMode=0700
+BindReadOnlyPaths=/etc/wristgit-relay/token:/run/wristgit-relay/token
+BindReadOnlyPaths=/etc/wristgit-relay/cert.pem:/run/wristgit-relay/cert.pem
+BindReadOnlyPaths=/etc/wristgit-relay/key.pem:/run/wristgit-relay/key.pem
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
