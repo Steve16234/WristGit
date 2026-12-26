@@ -14,8 +14,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
       - name: Install APK verification tools
-        run: sdkmanager --install 'build-tools;35.0.0'
+        run: sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0'
       - name: Restore and check release keystore
         shell: bash
         env:
