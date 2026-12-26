@@ -47,6 +47,18 @@ class DeviceLoginTest {
         })
     }
 
+    @Test fun writePermissionRequiresExplicitOptIn() {
+        val flow = DeviceLogin(
+            post = { path, form ->
+                requests.add(path to form)
+                if (path == "device/code") challenge else JSONObject().put("access_token", "approved")
+            }, now = { time }, sleep = { time += it }, issueWrite = true
+        )
+        assertEquals("approved", flow.authorize("client", { true }) {})
+        assertEquals("device/code" to "client_id=client&scope=public_repo", requests.first())
+        assertTrue(!requests.last().second.contains("scope="))
+    }
+
     @Test fun rejectsDeniedAuthorization() {
         val flow = login(JSONObject().put("error", "access_denied"))
         val error = assertThrows(LoginError::class.java) {

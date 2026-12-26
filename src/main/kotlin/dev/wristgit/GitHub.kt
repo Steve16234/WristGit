@@ -23,7 +23,13 @@ internal object GitHub {
     fun post(endpoint: String, form: String) =
         JSONObject(request("https://github.com/login/$endpoint", form = form))
 
-    private fun request(url: String, token: String = "", form: String? = null): String {
+    fun createIssue(repo: String, token: String, draft: IssueDraft): Int =
+        publishIssue(repo, token, draft, ::get) { path, auth, payload ->
+            JSONObject(request("https://api.github.com$path", token = auth, json = payload.toString()))
+        }
+
+    private fun request(url: String, token: String = "", form: String? = null,
+                        json: String? = null): String {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             with(connection) {
@@ -31,16 +37,28 @@ internal object GitHub {
                 readTimeout = 12000
                 instanceFollowRedirects = false
                 useCaches = false
-                setRequestProperty("User-Agent", "WristGit/0.2.1")
+                setRequestProperty("User-Agent", "WristGit/0.3.0")
                 setRequestProperty("Accept", "application/json")
                 if (token.isNotEmpty()) setRequestProperty("Authorization", "Bearer $token")
-                if (form != null) {
+                if (json != null) {
+                    requestMethod = "POST"
+                    doOutput = true
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                } else if (form != null) {
                     requestMethod = "POST"
                     doOutput = true
                     setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
                     outputStream.use { it.write(form.toByteArray()) }
                 }
-                return when (val code = responseCode) {
+                val code = responseCode
+                if (json != null) {
+                    if (code == 201) return inputStream.bufferedReader().use { it.readText() }
+                    throw issueFailure(code, getHeaderField("X-RateLimit-Remaining"))
+                }
+                return when (code) {
                     200 -> inputStream.bufferedReader().use { it.readText() }
                     401 -> throw Unauthorized()
                     404 -> throw NotFound()

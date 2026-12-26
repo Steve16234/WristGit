@@ -164,6 +164,7 @@ class MainActivity : Activity() {
                 prefs.queries().discover()
             }
         }
+        val discovery = name == null && index == 0 && path != null
         val status = path?.let { target.loading("加载中…") }
         return Slide(target) {
             settings = null
@@ -171,7 +172,25 @@ class MainActivity : Activity() {
             repo = name
             if (name == null) home = index else tab = index
             page = target
-            if (path != null && status != null) fetch(path, status)
+            if (discovery && path != null && status != null) {
+                val id = version
+                DiscoveryFeed(target, path, prefs[Options.limit], session.token, pool,
+                    { action -> update(id, action) },
+                    showHeader = {
+                        if (!target.round) {
+                            target.section(prefs.label(Options.topic) + " · " + prefs.label(Options.discoverSort))
+                        }
+                    },
+                    showRepo = { row -> showRepo(row, false) },
+                    onUnauthorized = {
+                        session.clear()
+                        target.card("登录已失效", "点此重新登录") {
+                            repo = null
+                            home = 2
+                            render()
+                        }
+                    }).start(status)
+            } else if (path != null && status != null) fetch(path, status)
         }
     }
 
@@ -189,6 +208,26 @@ class MainActivity : Activity() {
             }
             "/repos/$name"
         } else {
+            if (index == 1) {
+                page.button("＋ 新建 Issue", primary = true) {
+                    if (session.token.isBlank()) {
+                        showDialogSecurely(AlertDialog.Builder(this)
+                            .setTitle("请先登录")
+                            .setMessage("发布 Issue 需要 GitHub 登录和写入权限。")
+                            .setNegativeButton("取消", null)
+                            .setPositiveButton("前往登录") { _, _ ->
+                                repo = null
+                                home = 2
+                                render()
+                            }.create())
+                    } else {
+                        IssueComposer(this, pool, name, session.login, session.token,
+                            prefs[Options.secure]) {
+                            if (repo == name && tab == 1) render()
+                        }.open()
+                    }
+                }
+            }
             prefs.queries().issues(name, pullRequests = index == 2)
         }
     }
@@ -316,6 +355,13 @@ class MainActivity : Activity() {
             page.card("设备码登录", "使用手机授权", icon = R.drawable.ic_device) { loginForm(true) }
             page.card("令牌登录", "使用个人访问令牌", icon = R.drawable.ic_key) { loginForm(false) }
         }
+        page.card("设备码授权 · 发布 Issue", "可选：申请公开仓库写权限", icon = R.drawable.ic_device) {
+            showDialogSecurely(AlertDialog.Builder(this)
+                .setTitle("升级 GitHub 授权？")
+                .setMessage("OAuth public_repo 包含公开仓库的代码和 Issue 等广泛读写权限，并非仅 Issue。不会申请私有仓库权限。若希望最小权限，请使用仅选定仓库 Issues:write 的细粒度令牌。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("继续授权") { _, _ -> loginForm(true, issueWrite = true) }.create())
+        }
         page.setting("设置", icon = R.drawable.ic_settings, action = ::openSettings)
         page.setting("下载管理", icon = R.drawable.ic_download) { browse { tasks() } }
         val keys = favorites.all.keys
@@ -333,17 +379,17 @@ class MainActivity : Activity() {
         applyPreferences()
     }
 
-    private fun loginForm(device: Boolean) {
+    private fun loginForm(device: Boolean, issueWrite: Boolean = false) {
         resetAuth()
         window.addFlags(FLAG_SECURE)
         loginVisible = true
         newPage(if (device) "设备码登录" else "令牌登录", ::render)
         val configured = getString(R.string.oauth_client_id)
         if (device && configured != "unset") {
-            startLogin(true, configured)
+            startLogin(true, configured, issueWrite)
             return
         }
-        val prompt = if (device) "输入已开启设备流的 OAuth App Client ID" else "仅使用限公开读取的令牌，请勿输入密码"
+        val prompt = if (device) "输入已开启设备流的 OAuth App Client ID" else "使用细粒度令牌：仅指定公开仓库，读取或 Issues:write（发布 Issue），请勿输入密码"
         page.message(prompt)
         val input = EditText(this).apply {
             setSingleLine()
@@ -369,11 +415,11 @@ class MainActivity : Activity() {
             input.setText("")
             val keyboard = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
             keyboard.hideSoftInputFromWindow(input.windowToken, 0)
-            startLogin(device, value)
+            startLogin(device, value, issueWrite)
         }
     }
 
-    private fun startLogin(device: Boolean, value: String) {
+    private fun startLogin(device: Boolean, value: String, issueWrite: Boolean = false) {
         val id = version
         newPage("登录", ::render)
         page.loading("正在连接 GitHub…")
@@ -381,7 +427,7 @@ class MainActivity : Activity() {
         auth = pool.submit {
             try {
                 val token = if (device) {
-                    DeviceLogin().authorize(value, { id == version }) { code ->
+                    DeviceLogin(issueWrite = issueWrite).authorize(value, { id == version }) { code ->
                         update(id) { showCode(code) }
                     }
                 } else value
@@ -401,7 +447,7 @@ class MainActivity : Activity() {
                     newPage("登录失败", ::render)
                     window.clearFlags(FLAG_KEEP_SCREEN_ON)
                     page.message(message)
-                    page.button("重试", primary = true) { loginForm(device) }
+                    page.button("重试", primary = true) { loginForm(device, issueWrite) }
                     page.button("返回我的", action = ::render)
                 }
             }

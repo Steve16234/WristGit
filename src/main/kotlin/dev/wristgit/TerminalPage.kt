@@ -44,10 +44,53 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     val round = Build.VERSION.SDK_INT >= 23 && resources.configuration.isScreenRound
     private val curve = round && prefs[Options.curve]
     val navigation = LinearLayout(context).apply { orientation = VERTICAL }
+    // Only the discovery page enables these callbacks. Keep other documents and
+    // the horizontal pager's gesture behaviour unchanged.
+    var onRefresh: (() -> Unit)? = null
+    var onNearEnd: (() -> Unit)? = null
     val body = object : ScrollView(context) {
+        private var pullStartX = 0f
+        private var pullStartY = 0f
+        private var pullAtTop = false
+
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    pullStartX = event.x
+                    pullStartY = event.y
+                    pullAtTop = onRefresh != null && !canScrollVertically(-1)
+                }
+                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> pullAtTop = false
+                MotionEvent.ACTION_UP -> {
+                    val refresh = onRefresh
+                    val dy = event.y - pullStartY
+                    val dx = kotlin.math.abs(event.x - pullStartX)
+                    if (pullAtTop && refresh != null && dy >= dp(48) && dy > dx * 1.4f &&
+                        !canScrollVertically(-1)) {
+                        pullAtTop = false
+                        // Cancel the pressed child before refreshing; never open
+                        // a repository accidentally at the end of a pull.
+                        val cancel = MotionEvent.obtain(event)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        refresh()
+                        return true
+                    }
+                    pullAtTop = false
+                }
+            }
+            val handled = super.dispatchTouchEvent(event)
+            // Even an empty/short list must receive the rest of the pull gesture.
+            return handled || onRefresh != null
+        }
+
         override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
             super.onScrollChanged(l, t, oldl, oldt)
             if (curve) updateCurve()
+            if (t > oldt && getChildAt(0)?.bottom?.let { it - (t + height) <= dp(32) } == true) {
+                onNearEnd?.invoke()
+            }
         }
     }
     var strip: TabStrip? = null
@@ -181,11 +224,13 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         append(text(title, 12, light, true).apply { setPadding(dp(10), dp(4), 0, 0) })
     }
 
-    fun message(value: String, size: Int = 13, highlight: Boolean = false) {
-        append(text(value, size, if (highlight) white else muted, highlight).apply {
+    fun message(value: String, size: Int = 13, highlight: Boolean = false): View {
+        val line = text(value, size, if (highlight) white else muted, highlight).apply {
             gravity = Gravity.CENTER
             setPadding(dp(3), dp(5), dp(3), dp(5))
-        })
+        }
+        append(line)
+        return line
     }
 
     fun resetBody() {
@@ -253,13 +298,15 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         append(field, 8)
     }
 
-    fun button(title: String, primary: Boolean = false, action: () -> Unit) {
-        append(text(title, 14, if (primary) ink else light, true).apply {
+    fun button(title: String, primary: Boolean = false, action: () -> Unit): View {
+        val row = text(title, 14, if (primary) ink else light, true).apply {
             gravity = Gravity.CENTER
             minimumHeight = dp(44)
             setPadding(dp(10), dp(6), dp(10), dp(6))
             tap(if (primary) accent else tone, 40, action)
-        })
+        }
+        append(row)
+        return row
     }
 
     fun setting(

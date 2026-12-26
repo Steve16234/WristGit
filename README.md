@@ -1,8 +1,8 @@
-# 腕上GitHub · WristGit 0.2.1
+# 腕上GitHub · WristGit 0.3.0
 
 面向 Android 5.0 及以上的独立第三方客户端。无需手机配对。请在联网且可用 GitHub API 的设备上使用，旧系统可能有证书兼容问题。
 
-左右滑动或点击标签切换页面，顶栏固定，滑块随下方内容同步移动。发现页默认按星标列出 Android 主题仓库。搜索支持 GitHub 仓库搜索语法。点仓库进入概览，点标题返回。收藏仅保存在本机。Issue 和 PR 默认展示最近更新的开放条目，点开阅读 Markdown 正文。列表默认加载 10 条，匿名访问有频率限制。
+左右滑动或点击标签切换页面，顶栏固定，滑块随下方内容同步移动。发现页默认按星标列出 Android 主题仓库。搜索支持 GitHub 仓库搜索语法。点仓库进入概览，点标题返回。收藏仅保存在本机。Issue 和 PR 默认展示最近更新的开放条目，点开阅读 Markdown 正文。列表默认加载 10 条，匿名访问有频率限制。发现页顶部下拉刷新，滑到底部自动加载下一页（也可点击「加载更多」）；加载失败可重试，保留已加载的仓库，遵守 GitHub 搜索最多 1000 条的限制。
 
 ## 代码、Markdown 和下载
 
@@ -31,10 +31,16 @@
 
 在「我的」登录后，点用户名查看自己的公开仓库。访客也可搜索和收藏。收藏只保存在本机，各账号共用。
 
-- **设备码登录（推荐）**。在手表上选择「我的 → 设备码登录」，在手机上打开 [github.com/login/device](https://github.com/login/device)，输入手表显示的设备码，核对应用名称 WristGit 后授权。手表会自动显示账号。请保留授权页，切换标签会取消登录。应用不请求额外权限，令牌到期后需重新登录。
-- **令牌登录**。在 [GitHub 设置](https://github.com/settings/personal-access-tokens/new) 创建短期、仅限公开仓库只读的 fine-grained token，无需额外权限。在手表输入该令牌，应用通过 GitHub /user 验证身份。不要将凭据发给任何人。请勿授予写入或私有仓库访问权限。
+- **设备码登录（推荐）**。在手表上选择「我的 → 设备码登录」，在手机上打开 [github.com/login/device](https://github.com/login/device)，输入手表显示的设备码，核对应用名称 WristGit 后授权。手表会自动显示账号。请保留授权页，切换标签会取消登录。应用默认不申请新的额外权限，令牌到期后需重新登录。
+- **令牌登录**。在 [GitHub 设置](https://github.com/settings/personal-access-tokens/new) 创建短期 fine-grained token，仅选择所需公开仓库；浏览用只读权限，发布 Issue 可为选定仓库授予 Issues: write。在手表输入该令牌，应用通过 GitHub /user 验证身份。不要将凭据发给任何人。请勿授予不必要的权限或私有仓库访问权限。
 
 凭据只通过 HTTPS 发往 GitHub。Android 6.0 及以上使用 Android Keystore 和 AES-GCM 保存凭据，系统不支持时仅保留在内存中。退出登录清除本机登录状态。如需撤销授权，请到 GitHub 设置中撤销 OAuth 授权或删除对应令牌。旧版 Android 设备可能不支持 GitHub 所需的 TLS 或证书。
+
+## 发布 Issue
+
+进入公开仓库 → Issue → 新建 Issue，填写标题和 Markdown 正文，确认目标仓库和账号后发布。应用使用 GitHub 官方 REST API，不通过网页跳转。仓库必须开启 Issue；网络或服务响应不确定时，请先查看 Issue 列表再重试，以免重复发布。默认的设备码登录保持不主动申请写权限。
+
+需要通过设备码授权发布公开仓库 Issue 时，可以在「我的 → 设备码授权 · 发布 Issue」明确授权 `public_repo`。这是 GitHub OAuth 的公开仓库读写 scope，范围不只 Issue，不会要求私有仓库权限。如果只需发布指定仓库的 Issue，优先使用有 Issues: write 权限的 fine-grained token（GitHub 支持的仓库范围内）。已有只读令牌无法发布时需重新授权。
 
 ## 二次开发
 

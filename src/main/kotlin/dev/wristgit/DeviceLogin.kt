@@ -9,11 +9,12 @@ internal class LoginError(message: String) : IOException(message)
 internal class DeviceLogin(
     private val post: (String, String) -> JSONObject = GitHub::post,
     private val now: () -> Long = SystemClock::elapsedRealtime,
-    private val sleep: (Long) -> Unit = Thread::sleep
+    private val sleep: (Long) -> Unit = Thread::sleep,
+    private val issueWrite: Boolean = false
 ) {
     fun authorize(client: String, active: () -> Boolean, showCode: (String) -> Unit): String {
         val clientForm = "client_id=" + client.formEncoded()
-        val data = post("device/code", clientForm)
+        val data = post("device/code", clientForm + if (issueWrite) "&scope=public_repo" else "")
         if (!data.has("device_code")) throw LoginError("请检查 Client ID 和设备流设置")
         val deadline = now() + 1000L * data.getInt("expires_in")
         var interval = data.optInt("interval", 5).coerceAtLeast(1)
