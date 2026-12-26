@@ -23,8 +23,8 @@
 - **隐私与数据**可设置禁止截屏、设备码等待时常亮、退出登录前确认。恢复默认设置会保留登录状态和收藏。清空收藏需另行确认，会移除所有账号共用的本地收藏。
 
 ## 构建
-打开 [Android APK](https://github.com/Steve16234/WristGit/actions/workflows/android.yml) → 最近成功的运行 → Artifacts → WristGit-debug，解压后安装调试 APK。不同构建的调试签名可能不同，卸载会清空收藏。
-本地可用 JDK 17、Android SDK 35 和 Gradle 8.9 在本目录运行 gradle assembleDebug。输出在 build/outputs/apk/debug/。未附 Gradle Wrapper。
+打开 [Android APK](https://github.com/Steve16234/WristGit/actions/workflows/android.yml) → 最近成功的运行 → Artifacts → WristGit-release，解压后安装固定正式版签名的 APK。CI 从仓库 Actions Secrets 读取 `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD` 和可选的 `KEY_PASSWORD`（与密钥库密码相同可省略），签名证书别名为 `release`。构建前后均验证固定证书的 SHA-256 指纹；缺少凭据、签名不匹配或测试失败时不会上传 APK。签名密钥和密码不会写入仓库。
+本地可用 JDK 17、Android SDK 35 和 Gradle 8.9 在本目录运行 gradle assembleDebug。输出在 build/outputs/apk/debug/。本地正式版构建使用相同的 `WRISTGIT_KEYSTORE_PATH`、`KEYSTORE_PASSWORD` 和可选 `KEY_PASSWORD` 环境变量，运行 `gradle assembleRelease`；切勿提交密钥文件或密码。未附 Gradle Wrapper。
 应用源码使用 Kotlin，位于 `src/main/kotlin/dev/wristgit/`。运行 `gradle testDebugUnitTest` 可在本地测试设备码授权轮询、圆屏缩放、偏好设置和查询参数，无需连接手表或使用 GitHub 凭据。
 
 ## 账号登录

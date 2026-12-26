@@ -8,3 +8,6 @@ local.properties
 .env
 
 .kotlin/
+
+# Signing keys must only be stored in Actions Secrets.
+*.b64

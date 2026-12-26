@@ -4,6 +4,23 @@ plugins {
 }
 android {
     namespace 'dev.wristgit'
+    signingConfigs {
+        release {
+            def keystorePath = System.getenv('WRISTGIT_KEYSTORE_PATH')
+            if (keystorePath) {
+                storeFile file(keystorePath)
+            }
+            storeType 'JKS'
+            storePassword System.getenv('KEYSTORE_PASSWORD')
+            keyAlias 'release'
+            keyPassword System.getenv('KEY_PASSWORD') ?: System.getenv('KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+        }
+    }
     compileSdk 35
     defaultConfig {
         minSdk 21
