@@ -1,4 +1,4 @@
-# 腕上 Git · WristGit 0.2.1
+# 腕上GitHub · WristGit 0.2.1
 
 面向 Android 5.0 及以上的独立第三方客户端。无需手机配对。请在联网且可用 GitHub API 的设备上使用，旧系统可能有证书兼容问题。
 
@@ -7,6 +7,7 @@
 ## 构建
 打开 [Android APK](https://github.com/Steve16234/WristGit/actions/workflows/android.yml) → 最近成功的运行 → Artifacts → WristGit-debug，解压后安装调试 APK。不同构建的调试签名可能不同，卸载会清空收藏。
 本地可用 JDK 17、Android SDK 35 和 Gradle 8.9 在本目录运行 gradle assembleDebug。输出在 build/outputs/apk/debug/。未附 Gradle Wrapper。
+应用源码使用 Kotlin，位于 `src/main/kotlin/dev/wristgit/`。运行 `gradle testDebugUnitTest` 可在本地测试设备码授权轮询，无需连接手表或使用 GitHub 凭据。
 
 ## 账号登录
 
