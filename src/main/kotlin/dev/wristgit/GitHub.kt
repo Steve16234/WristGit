@@ -73,7 +73,7 @@ internal object GitHub {
                 readTimeout = 12000
                 instanceFollowRedirects = false
                 useCaches = false
-                setRequestProperty("User-Agent", "WristGit/0.5.0")
+        setRequestProperty("User-Agent", "WristGit/0.6.0")
                 setRequestProperty("Accept", "application/json")
                 if (token.isNotEmpty()) setRequestProperty("Authorization", "Bearer $token")
                 if (method != null) {
