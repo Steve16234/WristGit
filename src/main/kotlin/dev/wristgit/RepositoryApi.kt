@@ -86,7 +86,7 @@ internal fun parseRelease(repo: String, json: JSONObject): Release {
     val archives = listOf("zipball_url" to ".zip", "tarball_url" to ".tar.gz").mapNotNull { (key, suffix) ->
         json.string(key).takeIf { it.isNotBlank() }?.let { Download(base + suffix, it) }
     }
-    return Release(json.string("name").ifBlank { tag }, tag, json.string("published_at").take(10),
+    return Release(json.string("name").ifBlank { tag }, tag, beijingDate(json.string("published_at")),
         json.optBoolean("prerelease"), json.string("body"), assets, archives)
 }
 

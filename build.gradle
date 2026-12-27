@@ -29,8 +29,8 @@ android {
     defaultConfig {
         minSdk 21
         targetSdk 34
-        versionCode 13
-        versionName '0.6.6'
+        versionCode 14
+        versionName '0.6.7'
         resValue 'string', 'github_app_client_id', System.getenv('WRISTGIT_APP_CLIENT_ID') ?: 'unset'
         resValue 'string', 'oauth_client_id', System.getenv('WRISTGIT_CLIENT_ID') ?: 'Ov23liGD0O7tkylGLXak'
         resValue 'string', 'builtin_relay_token', builtinRelayToken
@@ -42,6 +42,7 @@ dependencies {
     implementation "io.noties.markwon:ext-strikethrough:4.6.2"
     implementation "io.noties.markwon:ext-tables:4.6.2"
     implementation "io.noties.markwon:ext-tasklist:4.6.2"
+    implementation "io.noties.markwon:image:4.6.2"
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
 }

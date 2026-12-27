@@ -265,7 +265,7 @@ internal class Community(
                     val commit = item.optJSONObject("commit") ?: return@listing
                     val author = commit.optJSONObject("author")
                     list.card(commit.optString("message"), author?.optString("name").orEmpty(),
-                        sha.take(7) + " · " + author?.optString("date").orEmpty().take(10)) {
+                        sha.take(7) + " · " + beijingDate(author?.optString("date").orEmpty())) {
                         files("$path/commits/$sha", "files", paged = false)
                     }
                 }
@@ -334,7 +334,7 @@ internal class Community(
                     val id = item.optString("id").toLongOrNull() ?: continue
                     visible++
                     page.card(subject.optString("title"), (if (privateRepo) "私有 · " else "") + name,
-                        (if (item.optBoolean("unread")) "未读 · " else "") + item.optString("updated_at").take(10)) {
+                        (if (item.optBoolean("unread")) "未读 · " else "") + beijingDate(item.optString("updated_at"))) {
                         if (target != null) thread(name, target.first, target.second)
                         else if (privateRepo) privateRepository(name) else visit(name)
                     }
@@ -375,7 +375,7 @@ internal class Community(
                     page.setting("讨论", "${item.optInt("comments")} 条评论") {
                         listing("讨论", "$path/comments") { list, comment ->
                             val who = comment.optJSONObject("user")?.optString("login") ?: "已注销用户"
-                            list.card("@$who", comment.text("body"), comment.optString("created_at").take(10)) {
+                            list.card("@$who", comment.text("body"), beijingDate(comment.optString("created_at"))) {
                                 browser.article("@$who", comment.text("body"))
                             }
                         }

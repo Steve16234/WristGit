@@ -75,10 +75,12 @@ internal fun isLogHost(host: String) = when (host) {
     else -> resultStorage.matches(host)
 }
 
-/** GitHub content hosts used for avatars, release assets, source archives and raw files. */
+/** GitHub content hosts used for avatars, images, release assets, source archives and raw files. */
 private val contentHosts = setOf(
     "avatars.githubusercontent.com", "release-assets.githubusercontent.com",
-    "raw.githubusercontent.com", "codeload.github.com"
+    "raw.githubusercontent.com", "codeload.github.com",
+    "user-images.githubusercontent.com", "private-user-images.githubusercontent.com",
+    "camo.githubusercontent.com", "media.githubusercontent.com"
 )
 internal fun isContentHost(host: String) = host in contentHosts
 

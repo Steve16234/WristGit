@@ -15,6 +15,8 @@ import io.noties.markwon.core.MarkwonTheme
 import io.noties.markwon.ext.strikethrough.StrikethroughPlugin
 import io.noties.markwon.ext.tables.TablePlugin
 import io.noties.markwon.ext.tasklist.TaskListPlugin
+import io.noties.markwon.image.ImagesPlugin
+import io.noties.markwon.image.destination.ImageDestinationProcessor
 import java.net.URI
 
 internal data class SourceChunk(val startLine: Int, val value: String)
@@ -59,11 +61,19 @@ internal fun webLink(base: String?, value: String): String? = try {
     null
 }
 
-internal fun markdownRenderer(activity: Activity, base: String?, accent: Int): Markwon =
-    Markwon.builder(activity)
+internal fun markdownRenderer(activity: Activity, base: String?, accent: Int): Markwon {
+    val imageWidth = (activity.resources.displayMetrics.widthPixels * 0.88f).toInt().coerceIn(96, 720)
+    val images = ImagesPlugin.create()
+        .removeSchemeHandler("http")
+        .removeSchemeHandler("https")
+        .addSchemeHandler(MarkdownImageHandler(activity.resources, imageWidth))
+        .executorService(markdownImagePool)
+        .errorHandler(ImagesPlugin.ErrorHandler { _, _ -> null })
+    return Markwon.builder(activity)
         .usePlugin(StrikethroughPlugin.create())
         .usePlugin(TaskListPlugin.create(activity))
         .usePlugin(TablePlugin.create(activity))
+        .usePlugin(images)
         .usePlugin(object : AbstractMarkwonPlugin() {
             override fun configureTheme(builder: MarkwonTheme.Builder) {
                 val day = accent == Palette.GITHUB_LIGHT.light
@@ -76,6 +86,10 @@ internal fun markdownRenderer(activity: Activity, base: String?, accent: Int): M
             }
 
             override fun configureConfiguration(builder: MarkwonConfiguration.Builder) {
+                builder.imageDestinationProcessor(object : ImageDestinationProcessor() {
+                    override fun process(destination: String): String =
+                        markdownImageUrl(base, destination) ?: destination
+                })
                 builder.linkResolver { _, value ->
                     val url = webLink(base, value)
                     if (url == null) {
@@ -88,3 +102,4 @@ internal fun markdownRenderer(activity: Activity, base: String?, accent: Int): M
                 }
             }
         }).build()
+}

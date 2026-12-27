@@ -104,6 +104,8 @@ func allowedHost(authority string) string {
 	case "api.github.com", "github.com", "objects.githubusercontent.com",
 		"avatars.githubusercontent.com", "release-assets.githubusercontent.com",
 		"raw.githubusercontent.com", "codeload.github.com",
+		"user-images.githubusercontent.com", "private-user-images.githubusercontent.com",
+		"camo.githubusercontent.com", "media.githubusercontent.com",
 		"results-receiver.actions.githubusercontent.com", "pipelines.actions.githubusercontent.com":
 		return host
 	}

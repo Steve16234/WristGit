@@ -81,8 +81,8 @@ internal class RepositoryBrowser(
                 val screen = RunScreen(this, repo, token)
                 for (i in 0 until rows.length()) {
                     val run = rows.getJSONObject(i)
-                    val time = run.text("created_at").take(16).replace('T', ' ')
-                    screen.entry(page, run, "$time UTC")
+                    val time = beijingStamp(run.text("created_at"))
+                    screen.entry(page, run, if (time.isEmpty()) "" else "$time UTC+8")
                 }
                 paging(page, number, rows.length()) { display(it) }
                 if (token.isBlank()) page.button("刷新") { display(number) }
