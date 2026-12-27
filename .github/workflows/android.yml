@@ -112,6 +112,15 @@ jobs:
       - name: Test isolated TLS relay
         working-directory: relay/server
         run: go test -race ./...
+      - name: Verify native service installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n relay/deploy-native.sh
+          sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin wristgit-relay
+          sudo env PATH="$PATH" bash relay/deploy-native.sh
+          sudo systemctl is-active --quiet wristgit-relay
+          sudo systemctl stop wristgit-relay
 
   release:
     needs: [apk, relay]
