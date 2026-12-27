@@ -68,8 +68,12 @@ internal class RunScreen(
         }) { (graph, more) ->
             if (graph.nodes.isEmpty()) page.message("尚无任务，请稍后刷新")
             else {
-                page.message(if (!graph.resolved && graph.nodes.size > 1) "依赖未确认 · 点任务看日志" else "点任务查看日志", 12)
-                page.jobDiagram(graph) { job -> jobLogs(job, null) }
+                page.message(if (!graph.resolved && graph.nodes.size > 1) "依赖未确认 · 点任务看分步日志" else "点任务查看分步日志", 12)
+                page.jobDiagram(
+                    graph,
+                    run.text("path").substringAfterLast('/'),
+                    run.text("event")
+                ) { job -> jobSteps(job) }
             }
             if (more) page.button("下一页任务") {
                 browser.open("任务 · 第 ${number + 1} 页") { next -> diagram(next, run, number + 1) }
@@ -115,23 +119,35 @@ internal class RunScreen(
         page.button("取消", action = browser::back)
     }
 
+    /** A job opens on its step list by default; the whole job log stays one tap away. */
+    private fun jobSteps(job: JSONObject) {
+        val steps = job.optJSONArray("steps")
+        if (steps == null || !jobHasSteps(job)) {
+            jobLogs(job, null)
+            return
+        }
+        browser.open(job.text("name")) { page ->
+            page.resetBody()
+            page.section("分步日志")
+            for (i in 0 until steps.length()) {
+                val item = steps.optJSONObject(i) ?: continue
+                page.setting("${item.optInt("number")} · ${item.text("name")}", runState(item)) {
+                    jobLogs(job, item)
+                }
+            }
+            page.button("查看完整日志") { jobLogs(job, null) }
+        }
+    }
+
     private fun jobLogs(job: JSONObject, step: JSONObject?) {
         val title = step?.text("name") ?: job.text("name")
         val steps = job.optJSONArray("steps")
         browser.open(title) { page ->
             fun refresh() {
                 page.resetBody()
-                if (step == null && steps != null && steps.length() > 0) {
-                    page.actions("分步日志", "刷新", false, {
-                        browser.open("选择步骤") { picker ->
-                            for (i in 0 until steps.length()) {
-                                val item = steps.getJSONObject(i)
-                                picker.setting("${item.optInt("number")} · ${item.text("name")}", runState(item)) {
-                                    jobLogs(job, item)
-                                }
-                            }
-                        }
-                    }, ::refresh)
+                if (steps != null && steps.length() > 0) {
+                    if (step == null) page.actions("分步日志", "刷新", false, { jobSteps(job) }, ::refresh)
+                    else page.actions("完整日志", "刷新", false, { jobLogs(job, null) }, ::refresh)
                 } else page.button("刷新日志") { refresh() }
                 if ((step ?: job).text("conclusion") == "skipped") {
                     page.message("已跳过，没有日志")

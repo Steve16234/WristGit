@@ -1,9 +1,98 @@
 package dev.wristgit
 
 import org.json.JSONObject
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 
 internal data class JobNode(val job: JSONObject, val parents: List<Int>)
 internal data class RunGraph(val nodes: List<JobNode>, val resolved: Boolean)
+
+/** The state GitHub draws as an icon on a job card. */
+internal enum class JobOutcome { SUCCESS, FAILURE, CANCELLED, SKIPPED, RUNNING, QUEUED, WAITING, NEUTRAL }
+
+internal fun jobOutcome(job: JSONObject): JobOutcome {
+    val conclusion = job.text("conclusion")
+    return when (conclusion) {
+        "success" -> JobOutcome.SUCCESS
+        "failure", "timed_out", "startup_failure" -> JobOutcome.FAILURE
+        "cancelled" -> JobOutcome.CANCELLED
+        "skipped" -> JobOutcome.SKIPPED
+        "action_required" -> JobOutcome.WAITING
+        "neutral", "stale" -> JobOutcome.NEUTRAL
+        else -> when (job.text("status")) {
+            "in_progress" -> JobOutcome.RUNNING
+            "waiting", "pending" -> JobOutcome.WAITING
+            else -> if (conclusion.isBlank()) JobOutcome.QUEUED else JobOutcome.NEUTRAL
+        }
+    }
+}
+
+/** Jobs with steps open on the step list; skipped or stepless jobs go straight to the job log. */
+internal fun jobHasSteps(job: JSONObject): Boolean {
+    val steps = job.optJSONArray("steps")
+    return steps != null && steps.length() > 0 && job.text("conclusion") != "skipped"
+}
+
+/** Jobs sharing the same upstream set are stacked in one card, like GitHub's run graph. */
+internal data class JobGroup(val jobs: List<Int>, val parents: List<Int>)
+
+internal fun jobGroups(graph: RunGraph): List<JobGroup> {
+    val keys = mutableListOf<List<Int>>()
+    val members = mutableListOf<MutableList<Int>>()
+    val byKey = mutableMapOf<List<Int>, Int>()
+    val groupOf = IntArray(graph.nodes.size)
+    for ((index, node) in graph.nodes.withIndex()) {
+        val key = node.parents.distinct().sorted()
+        val group = byKey.getOrPut(key) {
+            keys.add(key)
+            members.add(mutableListOf())
+            keys.lastIndex
+        }
+        groupOf[index] = group
+        members[group].add(index)
+    }
+    return keys.indices.map { group ->
+        JobGroup(members[group].toList(), keys[group].map { groupOf[it] }.distinct().sorted())
+    }
+}
+
+private val isoUtc = Regex("""(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z""")
+
+/** Parses GitHub's UTC timestamps without java.time, which needs API 26 on Android. */
+internal fun utcMillis(value: String): Long? {
+    val parts = isoUtc.matchEntire(value.trim())?.groupValues ?: return null
+    val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US).apply { clear() }
+    calendar.set(
+        parts[1].toInt(), parts[2].toInt() - 1, parts[3].toInt(),
+        parts[4].toInt(), parts[5].toInt(), parts[6].toInt()
+    )
+    if (parts[7].isNotEmpty()) calendar.set(Calendar.MILLISECOND, parts[7].padEnd(3, '0').toInt())
+    return calendar.timeInMillis
+}
+
+internal fun durationLabel(millis: Long): String {
+    val total = (millis / 1000).coerceAtLeast(0)
+    val hours = total / 3600
+    val minutes = total / 60 % 60
+    val seconds = total % 60
+    return when {
+        hours > 0 -> "${hours}h ${minutes}m"
+        minutes > 0 -> "${minutes}m ${seconds}s"
+        else -> "${seconds}s"
+    }
+}
+
+/** Elapsed time GitHub shows at the right of a job card; queued jobs show none. */
+internal fun jobDuration(job: JSONObject, now: Long): String {
+    val start = utcMillis(job.text("started_at")) ?: return ""
+    val end = utcMillis(job.text("completed_at")) ?: when (job.text("status")) {
+        "in_progress" -> now
+        else -> return ""
+    }
+    if (end < start) return ""
+    return durationLabel(end - start)
+}
 
 private data class Definition(val label: String, val needs: List<String>)
 

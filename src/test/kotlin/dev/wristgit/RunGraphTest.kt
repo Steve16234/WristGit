@@ -1,5 +1,6 @@
 package dev.wristgit
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -36,6 +37,97 @@ class RunGraphTest {
             assertFalse(graph.resolved)
             assertTrue(graph.nodes.all { it.parents.isEmpty() })
         }
+    }
+
+
+    @Test fun groupsStackJobsWithSameNeeds() {
+        val yaml = """
+            jobs:
+              apk:
+                name: Build APK
+                runs-on: ubuntu-latest
+              relay:
+                runs-on: ubuntu-latest
+              release:
+                needs: [apk, relay]
+                runs-on: ubuntu-latest
+        """.trimIndent()
+        val groups = jobGroups(jobGraph(jobs, yaml))
+        assertEquals(listOf(listOf(0, 1), listOf(2)), groups.map { it.jobs })
+        assertEquals(listOf(emptyList(), listOf(0)), groups.map { it.parents })
+    }
+
+    @Test fun groupsKeepNonAdjacentDependencies() {
+        val names = listOf("a", "b", "c", "f", "g")
+        val yaml = """
+            jobs:
+              a:
+                runs-on: ubuntu-latest
+              b:
+                needs: a
+                runs-on: ubuntu-latest
+              c:
+                needs: a
+                runs-on: ubuntu-latest
+              f:
+                needs: [b, c]
+                runs-on: ubuntu-latest
+              g:
+                needs: [a, f]
+                runs-on: ubuntu-latest
+        """.trimIndent()
+        val graph = jobGraph(names.map { job(it) }, yaml)
+        assertTrue(graph.resolved)
+        val groups = jobGroups(graph)
+        assertEquals(listOf(listOf(0), listOf(1, 2), listOf(3), listOf(4)), groups.map { it.jobs })
+        assertEquals(listOf(emptyList(), listOf(0), listOf(1), listOf(0, 2)), groups.map { it.parents })
+    }
+
+    @Test fun unresolvedGraphIsOneGroup() {
+        val groups = jobGroups(jobGraph(listOf(job("a"), job("b")), null))
+        assertEquals(listOf(listOf(0, 1)), groups.map { it.jobs })
+        assertTrue(groups.single().parents.isEmpty())
+    }
+
+    @Test fun outcomesMatchGitHubIcons() {
+        fun state(status: String, conclusion: String?) = JSONObject().apply {
+            put("status", status)
+            put("conclusion", conclusion ?: JSONObject.NULL)
+        }
+        assertEquals(JobOutcome.SUCCESS, jobOutcome(state("completed", "success")))
+        assertEquals(JobOutcome.FAILURE, jobOutcome(state("completed", "failure")))
+        assertEquals(JobOutcome.FAILURE, jobOutcome(state("completed", "timed_out")))
+        assertEquals(JobOutcome.CANCELLED, jobOutcome(state("completed", "cancelled")))
+        assertEquals(JobOutcome.SKIPPED, jobOutcome(state("completed", "skipped")))
+        assertEquals(JobOutcome.WAITING, jobOutcome(state("waiting", null)))
+        assertEquals(JobOutcome.RUNNING, jobOutcome(state("in_progress", null)))
+        assertEquals(JobOutcome.QUEUED, jobOutcome(state("queued", null)))
+    }
+
+    @Test fun durationsUseGitHubShortForm() {
+        assertEquals("31s", durationLabel(31_000))
+        assertEquals("1m 5s", durationLabel(65_000))
+        assertEquals("1h 2m", durationLabel(3_720_000))
+        assertEquals("0s", durationLabel(-5))
+        val now = utcMillis("2026-12-27T10:01:05Z")!!
+        fun run(status: String, end: String?) = JSONObject().apply {
+            put("status", status)
+            put("started_at", "2026-12-27T10:00:00Z")
+            put("completed_at", end ?: JSONObject.NULL)
+        }
+        assertEquals("1m 5s", jobDuration(run("completed", "2026-12-27T10:01:05Z"), now))
+        assertEquals("45s", jobDuration(run("in_progress", null), utcMillis("2026-12-27T10:00:45Z")!!))
+        assertEquals("", jobDuration(run("queued", null), now))
+        assertEquals("", jobDuration(JSONObject().put("status", "queued"), now))
+        assertEquals("", jobDuration(run("completed", "2026-12-27T09:59:00Z"), now))
+    }
+
+    @Test fun stepsDecideDefaultLogView() {
+        val step = JSONObject().put("name", "build").put("number", 1)
+        assertTrue(jobHasSteps(JSONObject().put("steps", JSONArray().put(step))))
+        assertFalse(jobHasSteps(JSONObject()))
+        assertFalse(jobHasSteps(JSONObject().put("steps", JSONArray()).put("conclusion", "success")))
+        assertFalse(jobHasSteps(JSONObject().put("steps", JSONArray().put(step)).put("conclusion", "skipped")))
     }
 
     @Test fun scopedPaths() {

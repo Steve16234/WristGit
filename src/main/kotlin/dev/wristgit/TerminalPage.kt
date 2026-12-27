@@ -543,63 +543,141 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         append(row, if (compact) 3 else 5)
     }
 
-    fun jobDiagram(graph: RunGraph, select: (org.json.JSONObject) -> Unit) {
-        val lanes = minOf(3, graph.nodes.count { it.parents.isNotEmpty() })
-        val inset = dp(14 + lanes * 5)
+    /** GitHub Actions run graph: grouped job cards, status icons, durations and dot connectors. */
+    fun jobDiagram(
+        graph: RunGraph,
+        workflow: String = "",
+        event: String = "",
+        select: (org.json.JSONObject) -> Unit
+    ) {
+        val canvasColor = if (day) 0xfff6f8fa.toInt() else 0xff0d1117.toInt()
+        val glyph = if (day) Color.WHITE else 0xff0d1117.toInt()
+        val panel = LinearLayout(context).apply {
+            orientation = VERTICAL
+            setPadding(dp(6), dp(6), dp(6), dp(8))
+            background = shape(canvasColor, 16).apply { setStroke(dp(1), border) }
+        }
+        if (workflow.isNotBlank()) {
+            val head = LinearLayout(context).apply {
+                orientation = VERTICAL
+                setPadding(dp(3), dp(1), dp(3), dp(7))
+            }
+            head.addView(text(workflow, 13, primaryTextColor, true).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            if (event.isNotBlank()) head.addView(text("on: $event", 11, muted).apply {
+                setPadding(0, dp(2), 0, 0)
+            })
+            panel.addView(head, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+        val groups = jobGroups(graph)
+        val laneGap = dp(13)
         val graphView = object : LinearLayout(context) {
-            private val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
                 strokeWidth = dp(1).coerceAtLeast(1).toFloat()
-                style = android.graphics.Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                color = border
+            }
+            private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
                 color = muted
             }
+            private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = surface
+            }
+            private val edges = groups.flatMapIndexed { child, group ->
+                group.parents.map { parent -> parent to child }
+            }
 
-            override fun dispatchDraw(canvas: android.graphics.Canvas) {
-                fun middle(i: Int) = getChildAt(i).let { (it.top + it.bottom) / 2f }
-                val x = inset - dp(3).toFloat()
-                for ((i, node) in graph.nodes.withIndex()) {
-                    val y = middle(i)
-                    for (parent in node.parents) {
-                        val lane = dp(4 + i % 3 * 5).toFloat().coerceAtMost(x - dp(5))
-                        val from = middle(parent)
-                        canvas.drawLine(x, from, lane, from, pen)
-                        canvas.drawLine(lane, from, lane, y, pen)
-                        canvas.drawLine(lane, y, x, y, pen)
-                    }
-                    if (node.parents.isNotEmpty()) {
-                        canvas.drawLine(x - dp(3), y - dp(3), x, y, pen)
-                        canvas.drawLine(x - dp(3), y + dp(3), x, y, pen)
+            override fun dispatchDraw(canvas: Canvas) {
+                val center = (width - laneGap) / 2f
+                fun top(i: Int) = getChildAt(i).top.toFloat()
+                fun bottom(i: Int) = getChildAt(i).bottom.toFloat()
+                for ((index, edge) in edges.withIndex()) {
+                    val (parent, child) = edge
+                    if (child == parent + 1) {
+                        canvas.drawLine(center, bottom(parent), center, top(child), line)
                     } else {
-                        canvas.drawCircle(x - dp(3), y, dp(2).toFloat(), pen)
+                        // Non-adjacent dependencies detour down a lane at the right edge.
+                        val lane = (width - dp(3) - index % 3 * dp(4)).toFloat()
+                        val out = bottom(parent) + dp(4)
+                        val into = top(child) - dp(4)
+                        canvas.drawLine(center, bottom(parent), center, out, line)
+                        canvas.drawLine(center, out, lane, out, line)
+                        canvas.drawLine(lane, out, lane, into, line)
+                        canvas.drawLine(lane, into, center, into, line)
+                        canvas.drawLine(center, into, center, top(child), line)
                     }
                 }
                 super.dispatchDraw(canvas)
+                val marks = mutableSetOf<Pair<Int, Boolean>>()
+                for ((parent, child) in edges) {
+                    marks.add(parent to true)
+                    marks.add(child to false)
+                }
+                for ((group, outgoing) in marks) {
+                    val y = if (outgoing) bottom(group) else top(group)
+                    canvas.drawCircle(center, y, dp(5).toFloat(), halo)
+                    canvas.drawCircle(center, y, dp(3).toFloat(), dot)
+                }
             }
         }.apply { orientation = VERTICAL }
-        graph.nodes.forEachIndexed { index, node ->
-            val job = node.job
-            val status = runState(job)
-            val color = when (job.optString("conclusion")) {
-                "success" -> if (day) 0xff1a7f37.toInt() else 0xff56d364.toInt()
-                "failure", "timed_out" -> if (day) 0xffcf222e.toInt() else 0xffff7b72.toInt()
-                else -> if (job.optString("status") == "in_progress") light else muted
-            }
-            val deps = if (node.parents.isEmpty()) "" else
-                "  ← " + node.parents.joinToString(",") { (it + 1).toString() }
-            val row = LinearLayout(context).apply {
+        groups.forEachIndexed { order, group ->
+            val card = LinearLayout(context).apply {
                 orientation = VERTICAL
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(52)
-                setPadding(dp(9), dp(6), dp(7), dp(6))
-                addView(text("${index + 1}  ${job.optString("name")}", 13, primaryTextColor, true))
-                addView(text("$status$deps", 12, color, true).apply { setPadding(0, dp(3), 0, 0) })
-                tap(surface, 12) { select(job) }
+                background = shape(surface, 14).apply { setStroke(dp(1), border) }
+                clipToOutline = true
+                if (day) elevation = dp(1).toFloat()
             }
-            graphView.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                leftMargin = inset
-                topMargin = dp(5)
+            for (index in group.jobs) {
+                val job = graph.nodes[index].job
+                val outcome = jobOutcome(job)
+                val color = when (outcome) {
+                    JobOutcome.SUCCESS -> if (day) 0xff1a7f37.toInt() else 0xff3fb950.toInt()
+                    JobOutcome.FAILURE -> if (day) 0xffcf222e.toInt() else 0xfff85149.toInt()
+                    JobOutcome.RUNNING, JobOutcome.WAITING -> if (day) 0xff9a6700.toInt() else 0xffd29922.toInt()
+                    else -> if (day) 0xff59636e.toInt() else 0xff8b949e.toInt()
+                }
+                val duration = jobDuration(job, System.currentTimeMillis())
+                val name = job.text("name")
+                val row = LinearLayout(context).apply {
+                    orientation = HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(42)
+                    setPadding(dp(8), dp(5), dp(8), dp(5))
+                    contentDescription = name + "，" + runState(job) + if (duration.isNotEmpty()) "，$duration" else ""
+                    background = RippleDrawable(
+                        ColorStateList.valueOf((light and 0xffffff) or 0x33000000), null, null
+                    )
+                    isFocusable = true
+                    setOnClickListener {
+                        if (haptics) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        select(job)
+                    }
+                }
+                row.addView(JobStatusView(context, outcome, color, glyph),
+                    LayoutParams(dp(17), dp(17)).apply { marginEnd = dp(7) })
+                row.addView(text(name, 13, primaryTextColor, true).apply {
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                if (duration.isNotEmpty()) row.addView(text(duration, 11, muted).apply {
+                    maxLines = 1
+                    setPadding(dp(6), 0, 0, 0)
+                })
+                card.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            }
+            graphView.addView(card, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                rightMargin = laneGap
+                topMargin = if (order == 0) 0 else dp(14)
             })
         }
-        append(graphView, 0)
+        panel.addView(graphView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        append(panel, 0)
     }
 
 
@@ -690,5 +768,64 @@ private class AvatarView(
             super.onDraw(canvas)
         }
         canvas.restoreToCount(save)
+    }
+}
+
+/** Draws GitHub's Actions job status glyphs: check, cross, ring with dot, clock or empty ring. */
+private class JobStatusView(
+    context: Context,
+    private val outcome: JobOutcome,
+    private val color: Int,
+    private val glyph: Int
+) : View(context) {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val cx = width / 2f
+        val cy = height / 2f
+        val r = minOf(width, height) / 2f
+        fill.color = color
+        stroke.color = color
+        when (outcome) {
+            JobOutcome.SUCCESS, JobOutcome.FAILURE, JobOutcome.CANCELLED,
+            JobOutcome.SKIPPED, JobOutcome.NEUTRAL -> {
+                canvas.drawCircle(cx, cy, r, fill)
+                stroke.color = glyph
+                stroke.strokeWidth = r * 0.26f
+                when (outcome) {
+                    JobOutcome.SUCCESS -> {
+                        canvas.drawLine(cx - r * 0.44f, cy + r * 0.02f, cx - r * 0.12f, cy + r * 0.34f, stroke)
+                        canvas.drawLine(cx - r * 0.12f, cy + r * 0.34f, cx + r * 0.44f, cy - r * 0.30f, stroke)
+                    }
+                    JobOutcome.FAILURE -> {
+                        canvas.drawLine(cx - r * 0.34f, cy - r * 0.34f, cx + r * 0.34f, cy + r * 0.34f, stroke)
+                        canvas.drawLine(cx + r * 0.34f, cy - r * 0.34f, cx - r * 0.34f, cy + r * 0.34f, stroke)
+                    }
+                    JobOutcome.CANCELLED, JobOutcome.NEUTRAL ->
+                        canvas.drawLine(cx - r * 0.36f, cy, cx + r * 0.36f, cy, stroke)
+                    else -> canvas.drawLine(cx - r * 0.34f, cy + r * 0.34f, cx + r * 0.34f, cy - r * 0.34f, stroke)
+                }
+            }
+            JobOutcome.RUNNING -> {
+                stroke.strokeWidth = r * 0.26f
+                canvas.drawCircle(cx, cy, r - stroke.strokeWidth / 2f, stroke)
+                canvas.drawCircle(cx, cy, r * 0.32f, fill)
+            }
+            JobOutcome.WAITING -> {
+                stroke.strokeWidth = r * 0.22f
+                canvas.drawCircle(cx, cy, r - stroke.strokeWidth / 2f, stroke)
+                canvas.drawLine(cx, cy, cx, cy - r * 0.42f, stroke)
+                canvas.drawLine(cx, cy, cx + r * 0.32f, cy + r * 0.14f, stroke)
+            }
+            JobOutcome.QUEUED -> {
+                stroke.strokeWidth = r * 0.26f
+                canvas.drawCircle(cx, cy, r - stroke.strokeWidth / 2f, stroke)
+            }
+        }
     }
 }
