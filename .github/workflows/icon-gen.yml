@@ -1,0 +1,33 @@
+name: Generate launcher icons
+
+on:
+  push:
+    paths:
+      - tools/generate_launcher_icons.py
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  icons:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install renderer
+        run: pip install cairosvg
+      - name: Render PNG mipmaps
+        run: python3 tools/generate_launcher_icons.py
+      - name: Commit generated PNGs
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/main/res/mipmap-*
+          if git diff --cached --quiet; then
+            echo "No icon changes to commit."
+            exit 0
+          fi
+          git commit -m "chore(icon): generate PNG mipmap icons"
+          git push

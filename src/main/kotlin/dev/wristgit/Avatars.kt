@@ -67,7 +67,7 @@ internal object Avatars {
             connection.readTimeout = 12000
             connection.useCaches = false
             connection.instanceFollowRedirects = false
-            connection.setRequestProperty("User-Agent", "WristGit/0.6.2")
+            connection.setRequestProperty("User-Agent", "WristGit/0.6.3")
             connection.setRequestProperty("Accept", "image/*")
             if (connection.responseCode != 200) return null
             if (!connection.contentType.orEmpty().startsWith("image/")) return null

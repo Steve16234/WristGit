@@ -68,7 +68,7 @@ internal fun openDownload(url: String, token: String): DownloadResponse {
             connection.readTimeout = 20000
             connection.useCaches = false
             connection.instanceFollowRedirects = false
-        connection.setRequestProperty("User-Agent", "WristGit/0.6.2")
+        connection.setRequestProperty("User-Agent", "WristGit/0.6.3")
             if (URL(current).host == "api.github.com" && bearer.isNotEmpty()) {
                 connection.setRequestProperty("Authorization", "Bearer $bearer")
                 connection.setRequestProperty("Accept", "application/vnd.github+json")

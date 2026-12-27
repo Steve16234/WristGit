@@ -22,7 +22,7 @@ class RelayLiveTest {
             connection.readTimeout = 15000
             connection.useCaches = false
             connection.instanceFollowRedirects = false
-            connection.setRequestProperty("User-Agent", "WristGit/0.6.2")
+            connection.setRequestProperty("User-Agent", "WristGit/0.6.3")
             return connection.responseCode
         } finally {
             handle.close()
@@ -39,7 +39,7 @@ class RelayLiveTest {
                 connection.readTimeout = 15000
                 connection.useCaches = false
                 connection.instanceFollowRedirects = false
-            connection.setRequestProperty("User-Agent", "WristGit/0.6.2")
+            connection.setRequestProperty("User-Agent", "WristGit/0.6.3")
                 val code = connection.responseCode
                 if (code !in setOf(301, 302, 303, 307, 308)) return code
                 current = URL(URL(current), connection.getHeaderField("Location")).toString()

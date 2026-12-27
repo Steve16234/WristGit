@@ -253,7 +253,7 @@ internal class UpdateInstaller(private val activity: Activity, private val execu
         connection.readTimeout = 20000
         connection.useCaches = false
         connection.instanceFollowRedirects = false
-        connection.setRequestProperty("User-Agent", "WristGit/0.6.2")
+        connection.setRequestProperty("User-Agent", "WristGit/0.6.3")
         return connection
     }
 

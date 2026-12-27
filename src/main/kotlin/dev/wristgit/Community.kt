@@ -160,6 +160,21 @@ internal class Community(
 
     fun stars(user: String) = listing("GitHub 星标", "/users/${user.formEncoded()}/starred", render = ::repoRow)
 
+    fun myRepositories() = listing("我的仓库", "/user/repos?affiliation=owner&sort=updated", render = ::myRepoRow)
+
+    fun myRepoRow(page: TerminalPage, row: JSONObject) {
+        val name = row.text("full_name")
+        if (name.isBlank() || runCatching { repositoryPath(name) }.isFailure) return
+        val tags = buildList {
+            if (row.optBoolean("fork")) add("Fork")
+            if (row.optBoolean("private")) add("私有")
+        }
+        val meta = (listOf("★ " + row.optInt("stargazers_count")) + tags).joinToString(" · ")
+        page.card(name, row.text("description"), meta) {
+            if (row.optBoolean("private")) privateRepository(name) else visit(name)
+        }
+    }
+
     fun profile(user: String) {
         val path = "/users/${user.formEncoded()}"
         browser.open("@$user") { page ->

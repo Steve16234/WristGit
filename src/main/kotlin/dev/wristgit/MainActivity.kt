@@ -479,10 +479,7 @@ class MainActivity : Activity() {
                 Shortcut("workspace", "工作台", R.drawable.ic_folder) { community { workspace() } },
                 Shortcut("inbox", "工单与 PR", R.drawable.ic_issue) { community { inbox() } },
                 Shortcut("stars", "星标", R.drawable.ic_star) { community { stars(session.login) } },
-                Shortcut("repos", "我的仓库", R.drawable.ic_repo) {
-                    query = "user:" + session.login
-                    select(1)
-                },
+                Shortcut("repos", "我的仓库", R.drawable.ic_repo) { community { myRepositories() } },
                 Shortcut("favorites", "本地收藏", R.drawable.ic_watch, ::savedRepositories)
             )
             page.message("长按快捷入口置顶，最多两个", 12)
