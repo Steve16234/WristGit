@@ -43,8 +43,10 @@ internal object GitHub {
             JSONObject(request("https://api.github.com$path", token = auth, json = payload.toString()))
         }
 
-    fun jobLog(repo: String, job: Long, step: Int?, token: String) =
-        fetchJobLog(relay, logPath(repo, job, step), token)
+    fun jobLog(repo: String, job: Long, step: Int?, token: String,
+               cancelled: () -> Boolean = { false },
+               onProgress: (JobLog) -> Unit = {}) =
+        fetchJobLog(relay, logPath(repo, job, step), token, cancelled, onProgress)
 
     /** Open a public GitHub URL through the configured route (relay when enabled). */
     fun open(url: URL): RoutedConnection = relay.open(url)

@@ -221,7 +221,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         }
     }
 
-    fun actions(first: String, second: String, emphasize: Boolean = true, primary: () -> Unit, secondary: () -> Unit) {
+    fun actions(first: String, second: String, emphasize: Boolean = true, primary: () -> Unit, secondary: () -> Unit): View {
         fun item(label: String, main: Boolean, run: () -> Unit) =
             text(label, 13, if (main) ink else if (day) primaryTextColor else light, true).apply {
                 gravity = Gravity.CENTER
@@ -229,7 +229,9 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                 setPadding(dp(5), dp(5), dp(5), dp(5))
                 tap(if (main) accent else tone, 24, run)
             }
-        append(pair(item(first, emphasize || !day, primary), item(second, false, secondary)))
+        val row = pair(item(first, emphasize || !day, primary), item(second, false, secondary))
+        append(row)
+        return row
     }
 
     fun shortcuts(group: String, vararg entries: Shortcut) {
