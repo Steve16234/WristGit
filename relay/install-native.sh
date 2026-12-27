@@ -76,6 +76,8 @@ install -m 600 "$work/secrets/cert_sha256.txt" "$config/cert_sha256.txt"
 [Unit]
 Description=WristGit private GitHub relay
 After=network-online.target
+StartLimitIntervalSec=60s
+StartLimitBurst=3
 
 [Service]
 Type=simple
@@ -113,6 +115,6 @@ for i in 1 2 3 4 5; do
     [[ "$actual" == "$expected" ]] && break
     sleep 1
 done
-systemctl is-active --quiet "$service" && [[ "$actual" == "$expected" ]] || die '服务自检失败；请执行 journalctl -u wristgit-relay -n 30 --no-pager'
+systemctl is-active --quiet "$service" && [[ "$actual" == "$expected" ]] || { systemctl stop "$service"; journalctl -u "$service" -n 12 --no-pager; die '服务自检失败，已停止，避免重复启动'; }
 printf '\n部署成功！端口：%s\n证书指纹：%s\n访问令牌请私下查看：cat %s/token\n' "$port" "$expected" "$config"
 printf '没有修改防火墙；请在 WristGit 中进行实际连通性测试。\n'
