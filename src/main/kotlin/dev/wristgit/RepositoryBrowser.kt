@@ -205,13 +205,39 @@ internal class RepositoryBrowser(
     fun directory(path: String = "", ref: String? = null) {
         open(path.substringAfterLast('/').ifEmpty { "浏览代码" }) { page ->
             load(page, { api.directory(path, ref) }) { entries ->
-                fun display(start: Int) {
+                fun display(start: Int, query: String = "", editing: Boolean = false) {
                     page.resetBody()
+                    if (editing) {
+                        page.section("筛选当前目录")
+                        val field = android.widget.EditText(activity).apply {
+                            setSingleLine()
+                            hint = "文件或文件夹名称"
+                            setText(query)
+                            setSelection(length())
+                        }
+                        page.input(field)
+                        page.actions("筛选", "取消", primary = {
+                            display(0, field.text.toString().trim())
+                        }, secondary = { display(start, query) })
+                        return
+                    }
                     if (path.isEmpty()) {
                         page.setting("切换分支", ref ?: "默认分支", icon = R.drawable.ic_repo) { branches() }
                     } else page.section(path)
+                    val matches = if (query.isEmpty()) entries else entries.filter {
+                        it.name.contains(query, ignoreCase = true)
+                    }
                     if (entries.isEmpty()) page.message("空目录")
-                    for (entry in entries.drop(start).take(PAGE_SIZE)) {
+                    else if (query.isEmpty()) {
+                        page.setting("筛选名称", "共 ${entries.size} 项") { display(start, query, true) }
+                    } else {
+                        page.setting("匹配 ${matches.size} 项 · 修改", query) { display(start, query, true) }
+                        page.button("清除筛选") { display(0) }
+                    }
+                    if (matches.size > PAGE_SIZE) {
+                        page.section("${start + 1}–${minOf(start + PAGE_SIZE, matches.size)} / ${matches.size}")
+                    }
+                    for (entry in matches.drop(start).take(PAGE_SIZE)) {
                         if (entry.type == "dir") {
                             page.setting(entry.name, icon = R.drawable.ic_folder) { directory(entry.path, ref) }
                         } else {
@@ -223,8 +249,8 @@ internal class RepositoryBrowser(
                         }
                     }
                     if (entries.size >= 1000) page.message("GitHub 目录接口最多返回 1000 项")
-                    if (start + PAGE_SIZE < entries.size) page.button("下一页") { display(start + PAGE_SIZE) }
-                    if (start > 0) page.button("上一页") { display(start - PAGE_SIZE) }
+                    if (start + PAGE_SIZE < matches.size) page.button("下一页") { display(start + PAGE_SIZE, query) }
+                    if (start > 0) page.button("上一页") { display(start - PAGE_SIZE, query) }
                 }
                 display(0)
             }
