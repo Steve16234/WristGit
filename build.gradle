@@ -23,14 +23,17 @@ android {
     buildTypes {
         release {
             signingConfig signingConfigs.release
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
     compileSdk 35
     defaultConfig {
         minSdk 21
         targetSdk 34
-        versionCode 15
-        versionName '0.6.8'
+        versionCode 16
+        versionName '0.6.9'
         resValue 'string', 'github_app_client_id', System.getenv('WRISTGIT_APP_CLIENT_ID') ?: 'unset'
         resValue 'string', 'oauth_client_id', System.getenv('WRISTGIT_CLIENT_ID') ?: 'Ov23liGD0O7tkylGLXak'
         resValue 'string', 'builtin_relay_token', builtinRelayToken
