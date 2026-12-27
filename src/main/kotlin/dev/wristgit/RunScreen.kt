@@ -1,7 +1,6 @@
 package dev.wristgit
 
 import android.view.View
-import org.json.JSONArray
 import org.json.JSONObject
 
 internal class RunScreen(
@@ -30,29 +29,26 @@ internal class RunScreen(
         }
     }
 
-    fun latest(page: TerminalPage, runs: JSONArray) {
-        val latest = runs.getJSONObject(0)
-        page.setting("#${latest.optInt("run_number")} · ${runState(latest)}",
-            latest.text("head_branch") + " · 历史记录") {
-            browser.open("运行记录") { list ->
-                for (i in 0 until runs.length()) {
-                    val run = runs.getJSONObject(i)
-                    val number = run.optInt("run_number")
-                    val time = run.text("created_at").take(16).replace('T', ' ')
-                    list.card("#$number · ${runState(run)}", run.text("head_branch") + " · " + run.text("event"), "$time UTC") {
-                        browser.open("运行 #$number") { detail ->
-                            fun refresh() {
-                                detail.resetBody()
-                                detail.button("刷新流程图") { refresh() }
-                                diagram(detail, run, 1) { artifacts(detail, run) }
-                            }
-                            refresh()
-                        }
-                    }
-                }
+    /** One run in the all-runs list; tapping opens its diagram and artifacts. */
+    fun entry(page: TerminalPage, run: JSONObject, meta: String) {
+        val name = run.text("name").ifBlank { run.text("path").substringAfterLast('/') }
+        page.card(
+            "#${run.optInt("run_number")} · ${runState(run)}",
+            "$name · ${run.text("head_branch")} · ${run.text("event")}",
+            meta
+        ) { detail(run) }
+    }
+
+    /** Run detail with its own refresh; a run opened from any list lands here. */
+    fun detail(run: JSONObject, title: String = "运行 #${run.optInt("run_number")}") {
+        browser.open(title) { page ->
+            fun refresh() {
+                page.resetBody()
+                page.button("刷新流程图") { refresh() }
+                diagram(page, run, 1) { artifacts(page, run) }
             }
+            refresh()
         }
-        diagram(page, latest, 1) { artifacts(page, latest) }
     }
 
     private fun diagram(page: TerminalPage, run: JSONObject, number: Int, after: (() -> Unit)? = null) {

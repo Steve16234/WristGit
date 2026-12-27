@@ -66,54 +66,59 @@ internal class RepositoryBrowser(
 
     fun actions(repo: String, token: String, login: String) = open("Actions") { page ->
         val root = repositoryPath(repo)
-        fun display(number: Int) {
+        fun display(number: Int, notice: String = "") {
             page.resetBody()
+            if (notice.isNotEmpty()) page.message(notice, highlight = true)
+            if (token.isNotBlank()) page.actions("运行工作流", "刷新", primary = {
+                workflows(repo, token, login) { last -> display(1, last) }
+            }, secondary = { display(number) })
             load(page, {
-                GitHub.get("$root/actions/workflows?per_page=$PAGE_SIZE&page=$number", token)
-                    .getJSONArray("workflows")
-            }) { items ->
-                page.section("工作流 · $repo")
-                if (items.length() == 0) page.message("暂无更多工作流")
-                for (i in 0 until items.length()) {
-                    val item = items.getJSONObject(i)
-                    val name = item.getString("name")
-                    val file = item.getString("path").substringAfterLast('/')
-                    val active = item.optString("state") == "active"
-                    val path = workflowPath(repo, item.getLong("id"))
-                    page.setting(name, if (active) file else "$file · 未启用") {
-                        open(name) { detail ->
-                            fun runs(notice: String = "") {
-                                detail.resetBody()
-                                if (notice.isNotEmpty()) detail.message(notice, highlight = true)
-                                load(detail, {
-                                    GitHub.get("$path/runs?per_page=10", token).getJSONArray("workflow_runs")
-                                }) { list ->
-                                    val graph = RunScreen(this, repo, token)
-                                    if (active && token.isNotBlank()) {
-                                        detail.actions("运行", "刷新", primary = {
-                                            dispatchForm(repo, name, file, path, token, login, ::runs)
-                                        }, secondary = { runs() })
-                                    } else {
-                                        detail.message(if (active) "登录后可手动运行" else "工作流未启用")
-                                        detail.button("刷新") { runs() }
-                                    }
-                                    if (list.length() == 0) detail.message("暂无运行记录")
-                                    else graph.latest(detail, list)
-                                }
-                            }
-                            runs()
-                        }
-                    }
+                GitHub.get("$root/actions/runs?per_page=$PAGE_SIZE&page=$number", token)
+                    .getJSONArray("workflow_runs")
+            }) { rows ->
+                page.section("全部运行 · $repo")
+                if (rows.length() == 0) page.message("暂无运行记录")
+                val screen = RunScreen(this, repo, token)
+                for (i in 0 until rows.length()) {
+                    val run = rows.getJSONObject(i)
+                    val time = run.text("created_at").take(16).replace('T', ' ')
+                    screen.entry(page, run, "$time UTC")
                 }
-                paging(page, number, items.length(), ::display)
+                paging(page, number, rows.length()) { display(it) }
+                if (token.isBlank()) page.button("刷新") { display(number) }
             }
         }
         display(1)
     }
 
-    private fun dispatchForm(repo: String, name: String, file: String, path: String,
+    /** Manual dispatch: pick an active workflow, then the form replaces this page. */
+    private fun workflows(repo: String, token: String, login: String, done: (String) -> Unit) {
+        open("运行工作流") { page ->
+            load(page, {
+                GitHub.get("${repositoryPath(repo)}/actions/workflows?per_page=$PAGE_SIZE", token)
+                    .getJSONArray("workflows")
+            }) { items ->
+                page.section("支持手动运行 · $repo")
+                val active = (0 until items.length()).map { items.getJSONObject(it) }
+                    .filter { it.optString("state") == "active" }
+                if (active.isEmpty()) page.message("没有已启用的工作流")
+                for (item in active) {
+                    val name = item.getString("name")
+                    val file = item.getString("path").substringAfterLast('/')
+                    val path = workflowPath(repo, item.getLong("id"))
+                    page.setting(name, file) {
+                        dispatchForm(page, repo, name, file, path, token, login) { notice ->
+                            back()
+                            done(notice)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun dispatchForm(page: TerminalPage, repo: String, name: String, file: String, path: String,
                              token: String, login: String, runs: (String) -> Unit) {
-        val page = history.last()
         page.resetBody()
         load(page, {
             val info = GitHub.get("/repos/$repo", token)
@@ -191,7 +196,7 @@ internal class RepositoryBrowser(
                 }
                 dialog.show()
             }
-            page.button("返回运行记录") { runs("") }
+            page.button("返回运行列表") { runs("") }
         }
     }
 
