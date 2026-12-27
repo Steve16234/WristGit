@@ -41,22 +41,16 @@ class DeviceLoginTest {
         assertEquals("approved", result)
         assertEquals(listOf("ABCD"), codes)
         assertEquals(listOf(5000L, 5000L, 12000L), waits)
-        assertEquals("device/code" to "client_id=client", requests.first())
+        assertEquals("device/code" to "client_id=client&scope=repo+user+notifications+gist+workflow+read%3Aorg+project", requests.first())
         assertTrue(requests.drop(1).all { (path, form) ->
             path == "oauth/access_token" && form.contains("&device_code=a%2Bb&")
         })
     }
 
-    @Test fun writePermissionRequiresExplicitOptIn() {
-        val flow = DeviceLogin(
-            post = { path, form ->
-                requests.add(path to form)
-                if (path == "device/code") challenge else JSONObject().put("access_token", "approved")
-            }, now = { time }, sleep = { time += it }, issueWrite = true
-        )
-        assertEquals("approved", flow.authorize("client", { true }) {})
-        assertEquals("device/code" to "client_id=client&scope=public_repo", requests.first())
-        assertTrue(!requests.last().second.contains("scope="))
+    @Test fun scopesOnlyAppearInInitialRequest() {
+        login(JSONObject().put("access_token", "ok")).authorize("client", { true }) {}
+        assertEquals("client_id=client&scope=repo+user+notifications+gist+workflow+read%3Aorg+project", requests.first().second)
+        assertTrue(requests.last().second.indexOf("scope=") < 0)
     }
 
     @Test fun rejectsDeniedAuthorization() {
@@ -82,5 +76,31 @@ class DeviceLoginTest {
         }
         assertEquals(listOf(5000L), waits)
         assertEquals(1, requests.size)
+    }
+
+    @Test fun appLoginDoesNotRequestOAuthScopesOrSecrets() {
+        val client = "Iv23abcdefghijklmnop"
+        val flow = DeviceLogin(
+            post = { path, form ->
+                requests.add(path to form)
+                if (path == "device/code") challenge else JSONObject().put("access_token", "ghu_test")
+            },
+            now = { time }, sleep = { time += it }, githubApp = true
+        )
+        assertEquals("ghu_test", flow.authorize(client, { true }) {})
+        assertEquals("client_id=$client", requests.first().second)
+        assertTrue(requests.none { it.second.contains("scope=") || it.second.contains("client_secret") })
+    }
+
+    @Test fun appRejectsOAuthClientAndInstallationToken() {
+        val flow = DeviceLogin(
+            post = { path, _ ->
+                if (path == "device/code") challenge else JSONObject().put("access_token", "ghs_test")
+            },
+            now = { time }, sleep = { time += it }, githubApp = true
+        )
+        for (client in listOf("12345", "Ov23abcdefghijklmnop", "Iv23abcdefghijklmnop")) {
+            assertThrows(LoginError::class.java) { flow.authorize(client, { true }) {} }
+        }
     }
 }

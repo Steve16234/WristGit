@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -22,11 +23,14 @@ import (
 
 const (
 	maxHeaders       = 8192
-	maxConnections   = 24
 	handshakeTimeout = 10 * time.Second
 	upstreamTimeout  = 10 * time.Second
 	idleTimeout      = 60 * time.Second
-	tunnelLifetime   = 10 * time.Minute
+	tunnelLifetime   = 30 * time.Minute
+
+	// The shared relay token can be extracted from the APK. Bound each client IP
+	// to a small number of simultaneous tunnels; there is no global or rate cap.
+	perIPConnections = 6
 )
 
 type resolver interface {
@@ -39,6 +43,47 @@ type relay struct {
 	dial    func(context.Context, string, string) (net.Conn, error)
 }
 
+type ipLimiter struct {
+	mu     sync.Mutex
+	active map[string]int
+	perIP  int
+}
+
+func newIPLimiter(perIP int) *ipLimiter {
+	return &ipLimiter{active: make(map[string]int), perIP: perIP}
+}
+
+func (l *ipLimiter) allow(ip string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.active[ip] >= l.perIP {
+		return false
+	}
+	l.active[ip]++
+	return true
+}
+
+func (l *ipLimiter) release(ip string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.active[ip] > 1 {
+		l.active[ip]--
+		return
+	}
+	delete(l.active, ip)
+}
+
+func clientIP(addr net.Addr) string {
+	if tcp, ok := addr.(*net.TCPAddr); ok && tcp != nil {
+		return tcp.IP.String()
+	}
+	host, _, err := net.SplitHostPort(addr.String())
+	if err == nil {
+		return host
+	}
+	return addr.String()
+}
+
 func validToken(token string) bool {
 	if len(token) != 64 || token != strings.ToLower(token) {
 		return false
@@ -47,17 +92,25 @@ func validToken(token string) bool {
 	return err == nil
 }
 
-// Restrict the destination before resolution and connect only to the checked IP.
-// Do not allow arbitrary domains, IP literals, alternate ports or redirects.
+// Only Actions result accounts are allowed, never arbitrary Azure storage tenants.
+var logBlob = regexp.MustCompile("^productionresultssa[0-9]{1,5}[.]blob[.]core[.]windows[.]net$")
+
 func allowedHost(authority string) string {
-	switch authority {
-	case "api.github.com:443":
-		return "api.github.com"
-	case "github.com:443":
-		return "github.com"
-	default:
+	host, ok := strings.CutSuffix(authority, ":443")
+	if !ok {
 		return ""
 	}
+	switch host {
+	case "api.github.com", "github.com", "objects.githubusercontent.com",
+		"avatars.githubusercontent.com", "release-assets.githubusercontent.com",
+		"raw.githubusercontent.com", "codeload.github.com",
+		"results-receiver.actions.githubusercontent.com", "pipelines.actions.githubusercontent.com":
+		return host
+	}
+	if logBlob.MatchString(host) {
+		return host
+	}
+	return ""
 }
 
 // Global unicast alone includes several non-public/special-purpose ranges.
@@ -280,6 +333,15 @@ func main() {
 			}
 			log.Print("generated and validated relay identity")
 			return
+		case "--init-update-cert":
+			if len(os.Args) != 4 {
+				log.Fatal("usage: relay --init-update-cert DIR IP")
+			}
+			if err := initUpdateCertificate(os.Args[2], os.Args[3]); err != nil {
+				log.Fatalf("create update certificate: %v", err)
+			}
+			log.Print("generated update certificate")
+			return
 		case "--native", "--check-native":
 			if len(os.Args) != 2 {
 				log.Fatal("unexpected native argument")
@@ -303,8 +365,11 @@ func main() {
 		log.Fatal("relay listen failed")
 	}
 	defer listener.Close()
+	if len(os.Args) == 2 && os.Args[1] == "--native" {
+		startUpdateServer(dir, token)
+	}
 	relay := relay{token: token, resolve: net.DefaultResolver, dial: (&net.Dialer{}).DialContext}
-	slots := make(chan struct{}, maxConnections)
+	limiter := newIPLimiter(perIPConnections)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() { <-ctx.Done(); listener.Close() }()
@@ -317,11 +382,14 @@ func main() {
 			}
 			log.Fatal("relay accept failed")
 		}
-		select {
-		case slots <- struct{}{}:
-			go func() { defer func() { <-slots }(); relay.serve(conn) }()
-		default:
+		ip := clientIP(conn.RemoteAddr())
+		if !limiter.allow(ip) {
 			conn.Close()
+			continue
 		}
+		go func() {
+			defer limiter.release(ip)
+			relay.serve(conn)
+		}()
 	}
 }

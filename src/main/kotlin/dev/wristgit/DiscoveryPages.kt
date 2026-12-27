@@ -12,20 +12,24 @@ internal class DiscoveryPages(private val limit: Int) {
     var failed = false
         private set
 
+    /**
+     * Start a page load. A refresh starts again at page 1 but keeps the current
+     * results and deduplication state until [accept] succeeds, so a failed
+     * refresh can keep showing what was already loaded.
+     */
     fun begin(refresh: Boolean = false): Int? {
         if (loading) return null
+        if (!refresh && !hasMore) return null
+        loading = true
+        failed = false
+        return if (refresh) 1 else next
+    }
+
+    fun accept(names: List<String>, received: Int, total: Int, refresh: Boolean = false): List<Boolean> {
         if (refresh) {
             seen.clear()
             next = 1
-            hasMore = true
         }
-        if (!hasMore) return null
-        loading = true
-        failed = false
-        return next
-    }
-
-    fun accept(names: List<String>, received: Int, total: Int): List<Boolean> {
         val unique = names.map { it.isNotBlank() && seen.add(it) }
         hasMore = received == limit && next * limit < minOf(total.coerceAtLeast(0), 1000)
         next++

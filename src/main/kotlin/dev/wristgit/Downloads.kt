@@ -15,9 +15,11 @@ internal const val STORAGE_REQUEST = 108
 
 internal class Downloads(private val activity: Activity, state: Bundle?) {
     private val manager get() = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+    private val relay = RelayDownloader(activity)
     private var pending = state?.getString("download.url")?.let {
         Download(state.getString("download.name").orEmpty(), it)
     }
+    private var pendingRelay: RelayDownload? = null
 
     fun save(state: Bundle) {
         pending?.let {
@@ -28,13 +30,18 @@ internal class Downloads(private val activity: Activity, state: Bundle?) {
 
     private fun toast(text: String) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
 
+    private fun needsStorage(): Boolean = Build.VERSION.SDK_INT in 23..28 &&
+        activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+
+    private fun requestStorage() {
+        activity.requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), STORAGE_REQUEST)
+    }
+
     fun start(file: Download) {
         if (!file.valid()) return toast("仅支持公开的 GitHub 文件下载")
-        if (Build.VERSION.SDK_INT in 23..28 &&
-            activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
-        ) {
+        if (needsStorage()) {
             pending = file
-            activity.requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), STORAGE_REQUEST)
+            requestStorage()
             return
         }
         try {
@@ -55,10 +62,32 @@ internal class Downloads(private val activity: Activity, state: Bundle?) {
     }
 
     fun permissionResult(granted: Boolean) {
-        val file = pending ?: return
+        val file = pending
+        val relayRequest = pendingRelay
         pending = null
-        if (granted) start(file) else toast("未获得写入下载目录的权限")
+        pendingRelay = null
+        when {
+            !granted -> toast("未获得写入下载目录的权限")
+            file != null -> start(file)
+            relayRequest != null -> relay.start(relayRequest)
+        }
     }
+
+    /** Download through the current route: the acceleration relay when it is enabled. */
+    fun startRelay(request: RelayDownload) {
+        if (!downloadUrlAllowed(request.url)) return toast("仅支持公开的 GitHub 下载地址")
+        if (needsStorage()) {
+            pendingRelay = request
+            requestStorage()
+            return
+        }
+        relay.start(request)
+    }
+
+    /** True while an in-app (relay) download is queued or running. */
+    fun active(): Boolean = relay.active()
+
+    fun shutdown() = relay.shutdown()
 
     fun recent(): List<Pair<String, String>> {
         val records = mutableListOf<Pair<String, String>>()
@@ -68,7 +97,7 @@ internal class Downloads(private val activity: Activity, state: Bundle?) {
             val reason = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)
             val done = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
             val total = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-            while (cursor.moveToNext() && records.size < 30) {
+            while (cursor.moveToNext()) {
                 val progress = listOf(cursor.getLong(done), cursor.getLong(total))
                     .filter { it >= 0 }.joinToString(" / ") { bytesLabel(it) }
                 val label = when (cursor.getInt(status)) {
@@ -85,6 +114,7 @@ internal class Downloads(private val activity: Activity, state: Bundle?) {
                 records += cursor.getString(title).orEmpty() to label
             }
         }
-        return records
+        // The system lists downloads oldest first; show the latest 30 newest first.
+        return (relay.recent() + records.takeLast(30).asReversed()).take(30)
     }
 }

@@ -14,7 +14,7 @@ internal data class Queries(
 
     private fun repositories(query: String, sort: String): String {
         val order = if (sort == "best") "" else "&sort=$sort"
-        return "/search/repositories?q=" + query.formEncoded() + order + "&per_page=$limit"
+        return "/search/repositories?q=" + (query + " is:public").formEncoded() + order + "&per_page=$limit"
     }
 
     fun issues(name: String, pullRequests: Boolean): String {

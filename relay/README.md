@@ -1,8 +1,20 @@
 # WristGit private GitHub relay
 
-Optional self-hosted TLS CONNECT relay for WristGit. It exposes **only** `api.github.com:443` and `github.com:443`. WristGit authenticates to the relay with a deployment-specific token and pins the relay's certificate SHA-256 fingerprint. After CONNECT, GitHub's own TLS connection runs *inside* the tunnel; the relay does not terminate that TLS session and never sees the GitHub login token or API contents.
+Optional self-hosted TLS CONNECT relay for WristGit. It accepts HTTPS CONNECT on port 443 for api.github.com, github.com, objects.githubusercontent.com, pipelines.actions.githubusercontent.com, results-receiver.actions.githubusercontent.com, avatars.githubusercontent.com, release-assets.githubusercontent.com, raw.githubusercontent.com, codeload.github.com and productionresultssa followed by 1–5 digits under blob.core.windows.net. The latter hosts serve signed Actions log and artifact downloads; release-assets and codeload serve release assets and source archives; avatars serves public profile images. The client only sends the GitHub login token to api.github.com and never forwards it after a redirect. WristGit authenticates to the relay with a deployment-specific token and pins the relay's certificate SHA-256 fingerprint. After CONNECT, GitHub's own TLS connection runs *inside* the tunnel; the relay does not terminate that TLS session and never sees the GitHub login token or API contents.
 
 This is not a VPN, an open forward proxy, or a mirror. It requires a host with working Internet access, DNS, Docker Engine and the Compose plugin. The relay does not guarantee faster GitHub connections; measure from the watch.
+
+## 更新文件服务
+
+`--native` 安装还会在 **14313** 端口启动独立的 HTTPS 更新文件服务，用于分发 WristGit 新版本 APK（内容与 GitHub Releases 附件相同）。它使用独立证书 `update-cert.pem`/`update-key.pem`（`update-native.sh` 在缺失时生成，证书 SAN 为服务器公网 IP；应用与 CI 固定该证书）。`GET /update/WristGit-<版本>.apk` 公开下载；`PUT` 同一路径需要 `Authorization: Bearer <relay token>`（与线路令牌相同），只接受 `WristGit-*.apk` 文件名、10 KB–128 MB 且以 APK/ZIP 文件头开始的内容，保存到 `/var/lib/wristgit-relay/updates`（由 systemd `StateDirectory=wristgit-relay` 提供可写目录）。Docker 与非 `--native` 模式不启动该服务；服务未启动或下载失败时应用回退 GitHub Releases。
+
+## 更新以支持 Actions 日志
+
+更新 APK 和服务端后，任务与步骤日志均经加速线路传输。旧服务端会拒绝日志存储域名。客户端不会自动切回直连，也不会向存储地址转发 GitHub 登录令牌。中继只校验目标主机和端口，无法读取加密请求路径。
+
+- 标准原生安装（systemd 的 WristGit 服务以 --native 启动）：在服务器解压更新包，进入解压目录执行 `sudo bash update-native.sh`。脚本检查现有证书和令牌、备份原程序、重启服务；缺失更新证书时会生成它，并补上 `StateDirectory` 让更新文件服务可写。仅适用已有的标准安装。不要重新运行初始化脚本。
+- Docker Compose：将更新包的 server 目录覆盖到原部署的 server 目录，保留原 .env 和 secrets。在原部署目录运行 `docker compose up -d --build relay`。
+- 更新后在手表打开已完成任务的日志验证。设置中的线路测试只检查 GitHub API。
 
 ## Install (Linux host)
 
@@ -33,8 +45,8 @@ Compare the result with `secrets/cert_sha256.txt`. Use the app to verify actual 
 
 ## Limits and isolation
 
-- TLS 1.2+, exact destination allowlist, port 443 only.
-- 24 concurrent client sockets, bounded 8 KiB CONNECT headers, 10-second initial and upstream timeouts, 60-second directional idle timeout and 10-minute maximum tunnel lifetime.
+- TLS 1.2+, restricted destination allowlist, port 443 only.
+- Per-IP concurrency is limited to 6 simultaneous tunnels; there is no global concurrent-connection cap or connection-rate limit. Bounded 8 KiB CONNECT headers, 10-second initial and upstream timeouts, 60-second directional idle timeout and 30-minute maximum tunnel lifetime (long downloads may use it).
 - DNS results must all be public global addresses; the server dials the resolved address directly and does not re-resolve when connecting.
 - Dedicated Docker Compose project, nonroot scratch image, no capabilities, no-new-privileges, read-only root files and secrets, CPU/memory/PID limits. Credentials, destination content and headers are never logged. It does not need a host mount beyond its own three secret files.
 - Keep the secrets directory mode 0700. Its individual read-only files are readable only through that directory by the owner (and mounted in the dedicated container for nonroot use). Other root/daemon administrators can still access them; this is not a security boundary against the host administrator.

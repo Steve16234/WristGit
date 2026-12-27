@@ -2,10 +2,9 @@ package dev.wristgit
 
 import android.view.View
 import org.json.JSONObject
-import java.io.IOException
 import java.util.concurrent.Executor
 
-/** Owns progress/footer and pagination for the home discovery list only. */
+/** Owns progress/footer and pagination for discovery and repository search. */
 internal class DiscoveryFeed(
     private val page: TerminalPage,
     private val path: String,
@@ -19,6 +18,7 @@ internal class DiscoveryFeed(
 ) {
     private val pages = DiscoveryPages(limit)
     private var footer: View? = null
+    private var banner: View? = null
 
     fun start(initialStatus: View) {
         footer = initialStatus
@@ -32,15 +32,16 @@ internal class DiscoveryFeed(
         footer = null
     }
 
+    private fun removeBanner() {
+        banner?.let { page.removeStatus(it) }
+        banner = null
+    }
+
     private fun load(refresh: Boolean = false) {
         val number = pages.begin(refresh) ?: return
-        if (refresh) {
-            page.resetBody()
-            footer = null
-            showHeader()
-        }
-        removeFooter()
-        footer = page.loading(if (number == 1) "加载中…" else "加载更多…")
+        removeBanner()
+        if (!refresh) removeFooter()
+        footer = page.loading(if (refresh || number == 1) "加载中…" else "加载更多…")
         pool.execute {
             try {
                 val result = GitHub.get("$path&page=$number", token)
@@ -49,7 +50,12 @@ internal class DiscoveryFeed(
                 val total = result.getInt("total_count")
                 update {
                     removeFooter()
-                    val unique = pages.accept(rows.map { it.optString("full_name") }, items.length(), total)
+                    val unique = pages.accept(rows.map { it.optString("full_name") }, items.length(), total, refresh)
+                    // Replace the visible list only once the refresh has succeeded.
+                    if (refresh) {
+                        page.resetBody()
+                        showHeader()
+                    }
                     rows.forEachIndexed { i, row -> if (unique[i]) showRepo(row) }
                     if (pages.hasMore) {
                         footer = page.button("加载更多") { load() }
@@ -66,8 +72,10 @@ internal class DiscoveryFeed(
                         page.onRefresh = null
                         onUnauthorized()
                     } else {
-                        val reason = if (e is IOException) e.message ?: "请检查网络" else "响应异常"
-                        footer = page.button("$reason · 重试") { load() }
+                        val reason = if (e.message == "GitHub HTTP 422" && path.startsWith("/search/"))
+                            "搜索语法无效，请修改关键词" else userMessage(e)
+                        if (refresh) banner = page.banner("刷新失败：$reason") { load(refresh = true) }
+                        else footer = page.button("$reason · 重试") { load() }
                     }
                 }
             }

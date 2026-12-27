@@ -6,15 +6,21 @@ import java.io.IOException
 
 internal class LoginError(message: String) : IOException(message)
 
+internal fun appClientIdValid(value: String) = value.matches(Regex("Iv[A-Za-z0-9]{13,28}"))
+
 internal class DeviceLogin(
     private val post: (String, String) -> JSONObject = GitHub::post,
     private val now: () -> Long = SystemClock::elapsedRealtime,
     private val sleep: (Long) -> Unit = Thread::sleep,
-    private val issueWrite: Boolean = false
+    private val githubApp: Boolean = false
 ) {
     fun authorize(client: String, active: () -> Boolean, showCode: (String) -> Unit): String {
+        if (githubApp && !appClientIdValid(client)) throw LoginError("请填写 GitHub App 的 Client ID")
         val clientForm = "client_id=" + client.formEncoded()
-        val data = post("device/code", clientForm + if (issueWrite) "&scope=public_repo" else "")
+        // Workflow dispatch requires repo even on public repositories. GitHub Apps use installation permissions.
+        val scope = if (githubApp) "" else "&scope=" + "repo user notifications gist workflow read:org project".formEncoded()
+        val data = post("device/code", clientForm + scope)
+        if (data.optString("error") == "device_flow_disabled") throw LoginError("请在应用设置开启 Device Flow")
         if (!data.has("device_code")) throw LoginError("请检查 Client ID 和设备流设置")
         val deadline = now() + 1000L * data.getInt("expires_in")
         var interval = data.optInt("interval", 5).coerceAtLeast(1)
@@ -26,7 +32,13 @@ internal class DeviceLogin(
             sleep(interval * 1000L)
             if (!active() || now() >= deadline) break
             val result = post("oauth/access_token", form)
-            if (result.has("access_token")) return result.getString("access_token")
+            if (result.has("access_token")) {
+                val token = result.getString("access_token")
+                if (token.isBlank() || (githubApp && !token.startsWith("ghu_"))) {
+                    throw LoginError("未收到有效的用户令牌，请检查应用类型")
+                }
+                return token
+            }
             when (result.optString("error")) {
                 "authorization_pending" -> continue
                 "slow_down" -> interval = maxOf(interval + 5, result.optInt("interval"))

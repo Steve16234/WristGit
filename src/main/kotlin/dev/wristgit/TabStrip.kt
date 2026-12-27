@@ -17,6 +17,8 @@ internal class TabStrip(context: Context) : LinearLayout(context) {
     private val clip = Path()
     private val selectedPaint = Paint()
     private var ink = 0
+    private var underline = false
+    private val indicator = Paint(Paint.ANTI_ALIAS_FLAG)
     var labels = emptyList<String>()
         private set
     var index = 0
@@ -29,11 +31,13 @@ internal class TabStrip(context: Context) : LinearLayout(context) {
             }
         }
 
-    fun bind(names: List<String>, current: Int, accent: Int, light: Int, foreground: Int) {
+    fun bind(names: List<String>, current: Int, accent: Int, light: Int, foreground: Int, day: Boolean) {
         labels = names
         index = current
         position = current.toFloat()
         ink = foreground
+        underline = day
+        indicator.color = light
         pill.orientation = GradientDrawable.Orientation.TL_BR
         pill.colors = intArrayOf(accent, light)
     }
@@ -45,11 +49,18 @@ internal class TabStrip(context: Context) : LinearLayout(context) {
         val right = getChildAt(childCount - 1)
         val step = (right.right - left.left).toFloat() / childCount
         val x = left.left + position * step
-        val radius = left.height / 2f
+        val radius = if (underline) 6f * resources.displayMetrics.density else left.height / 2f
         bounds.set(x, left.top.toFloat(), x + step, left.bottom.toFloat())
         pill.cornerRadius = radius
         pill.setBounds(x.roundToInt(), left.top, bounds.right.roundToInt(), left.bottom)
-        pill.draw(canvas)
+        if (underline) {
+            indicator.color = 0xffeaeef2.toInt()
+            canvas.drawRoundRect(bounds, radius, radius, indicator)
+            indicator.color = 0xff0969da.toInt()
+            val unit = resources.displayMetrics.density
+            canvas.drawRoundRect(x + step * .18f, bounds.bottom - 2 * unit, x + step * .82f,
+                bounds.bottom, unit, unit, indicator)
+        } else pill.draw(canvas)
 
         // Clip the high-contrast text to the pill instead of changing colors at halfway.
         clip.rewind()

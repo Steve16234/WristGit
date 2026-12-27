@@ -54,11 +54,49 @@ internal class RelayConfig private constructor(
     }
 }
 
-internal val relayHosts = setOf("api.github.com", "github.com")
+internal enum class RelaySource(val key: String, val label: String) {
+    BUILT_IN("builtin", "内置线路"),
+    CUSTOM("custom", "自定义线路");
+
+    companion object {
+        fun fromStored(value: String?, hasCustom: Boolean): RelaySource = when (value) {
+            BUILT_IN.key -> BUILT_IN
+            CUSTOM.key -> CUSTOM
+            else -> if (hasCustom) CUSTOM else BUILT_IN
+        }
+    }
+}
+
+private val resultStorage = Regex("productionresultssa[0-9]{1,5}[.]blob[.]core[.]windows[.]net")
+internal fun isLogHost(host: String) = when (host) {
+    "objects.githubusercontent.com", "results-receiver.actions.githubusercontent.com",
+    "pipelines.actions.githubusercontent.com" -> true
+    else -> resultStorage.matches(host)
+}
+
+/** GitHub content hosts used for avatars, release assets, source archives and raw files. */
+private val contentHosts = setOf(
+    "avatars.githubusercontent.com", "release-assets.githubusercontent.com",
+    "raw.githubusercontent.com", "codeload.github.com"
+)
+internal fun isContentHost(host: String) = host in contentHosts
+
+internal fun relayHostAllowed(host: String) =
+    host == "api.github.com" || host == "github.com" || isLogHost(host) || isContentHost(host)
+
+/** Public download URLs that may be fetched directly or through the relay. */
+internal fun downloadUrlAllowed(url: String): Boolean {
+    val uri = runCatching { URI(url) }.getOrNull() ?: return false
+    if (!uri.scheme.equals("https", ignoreCase = true) || uri.rawUserInfo != null || uri.fragment != null) return false
+    if (uri.port != -1 && uri.port != 443) return false
+    val host = uri.host?.lowercase() ?: return false
+    return host == "api.github.com" || host == "github.com" || host == "release-assets.githubusercontent.com" ||
+        host == "raw.githubusercontent.com" || host == "codeload.github.com" || isLogHost(host)
+}
 
 internal data class RelayState(val enabled: Boolean = false, val config: RelayConfig? = null) {
     fun open(url: URL): RoutedConnection {
-        require(url.protocol == "https" && url.host in relayHosts && url.port in setOf(-1, 443))
+        require(url.protocol == "https" && relayHostAllowed(url.host) && url.port in setOf(-1, 443))
         if (!enabled) return RoutedConnection(url.openConnection() as HttpURLConnection)
         val selected = config ?: throw IOException("加速线路配置不完整，请检查设置")
         val bridge = RelayBridge(selected, url.host)
@@ -97,7 +135,7 @@ internal fun readTunnelHeader(input: InputStream, max: Int = 8192): String {
 }
 
 internal fun validConnect(header: String, host: String) =
-    host in relayHosts && header.lineSequence().firstOrNull()?.trimEnd('\r')
+    relayHostAllowed(host) && header.lineSequence().firstOrNull()?.trimEnd('\r')
         ?.matches(Regex("CONNECT ${Regex.escape(host)}:443 HTTP/1\\.[01]")) == true
 
 internal fun relayResponseCode(header: String): Int? =
@@ -138,7 +176,7 @@ internal class RelayBridge(private val config: RelayConfig, private val host: St
     val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", listener.localPort))
 
     init {
-        require(host in relayHosts)
+        require(relayHostAllowed(host))
         Thread({ serve() }, "wristgit-relay").apply { isDaemon = true }.start()
     }
 
@@ -171,7 +209,8 @@ internal class RelayBridge(private val config: RelayConfig, private val host: St
             when (relayResponseCode(readTunnelHeader(ssl.getInputStream()))) {
                 200 -> Unit
                 407 -> throw IOException("加速线路访问令牌无效")
-                403 -> throw IOException("加速线路拒绝该 GitHub 请求")
+                403 -> throw IOException(if (isLogHost(host) || isContentHost(host)) "线路不支持该地址，请更新加速服务端"
+                    else "加速线路拒绝该 GitHub 请求")
                 else -> throw IOException("加速线路未建立 GitHub 连接")
             }
             local.getOutputStream().apply {

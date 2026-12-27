@@ -5,17 +5,20 @@ import java.io.IOException
 import java.util.concurrent.ExecutorService
 
 internal class RepositoryBrowser(
-    private val activity: Activity,
+    val activity: Activity,
     private val pager: SwipePager,
     initial: TerminalPage,
     private val api: RepositoryApi,
-    private val pool: ExecutorService,
-    private val downloads: Downloads,
-    private val close: () -> Unit
+    val pool: ExecutorService,
+    val downloads: Downloads,
+    private val close: () -> Unit,
+    private val unauthorized: (TerminalPage) -> Unit = {}
 ) {
     private val history = mutableListOf(initial)
     private val accent = Preferences(activity)[Options.palette].light
     private var generation = 0
+
+    fun contains(page: TerminalPage) = page in history
 
     fun previous(): Slide = Slide(history[history.lastIndex - 1]) {
         generation++
@@ -27,7 +30,7 @@ internal class RepositoryBrowser(
         if (history.size > 1) pager.slideTo(-1, previous())
     }
 
-    private fun open(title: String, render: (TerminalPage) -> Unit) {
+    fun open(title: String, render: (TerminalPage) -> Unit) {
         val target = TerminalPage(activity)
         target.header(title, ::back)
         pager.slideTo(1, Slide(target) {
@@ -36,7 +39,8 @@ internal class RepositoryBrowser(
         render(target)
     }
 
-    private fun <T> load(page: TerminalPage, request: () -> T, show: (T) -> Unit) {
+    private fun <T> load(page: TerminalPage, request: () -> T,
+                         onNotFound: (() -> Unit)? = null, show: (T) -> Unit) {
         val id = ++generation
         val status = page.loading("加载中…")
         pool.execute {
@@ -45,22 +49,157 @@ internal class RepositoryBrowser(
                 if (activity.isDestroyed || activity.isFinishing || generation != id) return@runOnUiThread
                 page.removeStatus(status)
                 result.fold(show) { error ->
-                    val reason = when (error) {
-                        is GitHub.NotFound -> "内容不存在或无权访问"
-                        is IOException -> error.message ?: "请检查网络"
-                        else -> "无法读取内容"
-                    }
-                    page.card("加载失败 · 重试", reason) {
-                        page.resetBody()
-                        load(page, request, show)
+                    when {
+                        error is GitHub.Unauthorized -> page.card("登录已失效", "点此重新登录") {
+                            unauthorized(page)
+                        }
+                        error is GitHub.NotFound && onNotFound != null -> onNotFound()
+                        else -> page.card("加载失败 · 重试", errorHint(error)) {
+                            page.resetBody()
+                            load(page, request, onNotFound, show)
+                        }
                     }
                 }
             }
         }
     }
 
-    fun readme() = open("README") { page ->
-        load(page, api::readme) { file(page, it) }
+    fun actions(repo: String, token: String, login: String) = open("Actions") { page ->
+        val root = repositoryPath(repo)
+        fun display(number: Int) {
+            page.resetBody()
+            load(page, {
+                GitHub.get("$root/actions/workflows?per_page=$PAGE_SIZE&page=$number", token)
+                    .getJSONArray("workflows")
+            }) { items ->
+                page.section("工作流 · $repo")
+                if (items.length() == 0) page.message("暂无更多工作流")
+                for (i in 0 until items.length()) {
+                    val item = items.getJSONObject(i)
+                    val name = item.getString("name")
+                    val file = item.getString("path").substringAfterLast('/')
+                    val active = item.optString("state") == "active"
+                    val path = workflowPath(repo, item.getLong("id"))
+                    page.setting(name, if (active) file else "$file · 未启用") {
+                        open(name) { detail ->
+                            fun runs(notice: String = "") {
+                                detail.resetBody()
+                                if (notice.isNotEmpty()) detail.message(notice, highlight = true)
+                                load(detail, {
+                                    GitHub.get("$path/runs?per_page=10", token).getJSONArray("workflow_runs")
+                                }) { list ->
+                                    val graph = RunScreen(this, repo, token)
+                                    if (active && token.isNotBlank()) {
+                                        detail.actions("运行", "刷新", primary = {
+                                            dispatchForm(repo, name, file, path, token, login, ::runs)
+                                        }, secondary = { runs() })
+                                    } else {
+                                        detail.message(if (active) "登录后可手动运行" else "工作流未启用")
+                                        detail.button("刷新") { runs() }
+                                    }
+                                    if (list.length() == 0) detail.message("暂无运行记录")
+                                    else graph.latest(detail, list)
+                                }
+                            }
+                            runs()
+                        }
+                    }
+                }
+                paging(page, number, items.length(), ::display)
+            }
+        }
+        display(1)
+    }
+
+    private fun dispatchForm(repo: String, name: String, file: String, path: String,
+                             token: String, login: String, runs: (String) -> Unit) {
+        val page = history.last()
+        page.resetBody()
+        load(page, {
+            val info = GitHub.get("/repos/$repo", token)
+            if (info.optBoolean("private", true)) throw IOException("仅支持公开仓库")
+            info.getString("default_branch")
+        }) { default ->
+            page.section(file)
+            val ref = android.widget.EditText(activity).apply {
+                setSingleLine()
+                setText(default)
+                hint = "分支或标签"
+            }
+            page.input(ref)
+            page.button("选择分支") {
+                open("选择分支") { picker ->
+                    fun display(number: Int) {
+                        picker.resetBody()
+                        load(picker, { api.branches(number) }) { names ->
+                            names.forEach { branch -> picker.setting(branch) {
+                                ref.setText(branch)
+                                back()
+                            } }
+                            paging(picker, number, names.size, ::display)
+                        }
+                    }
+                    display(1)
+                }
+            }
+            page.section("输入参数 · 可选")
+            val params = android.widget.EditText(activity).apply {
+                hint = "每行一个，例如 mode=debug"
+                minLines = 2
+                maxLines = 6
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            }
+            page.input(params)
+            page.message("仅支持 workflow_dispatch。留空使用默认参数，请勿输入密钥。")
+            var sent = false
+            page.button("确认运行", primary = true) {
+                if (ref.text.isBlank()) {
+                    ref.error = "请输入分支或标签"
+                    return@button
+                }
+                val payload = try {
+                    dispatchPayload(ref.text.toString(), params.text.toString())
+                } catch (error: IllegalArgumentException) {
+                    params.error = error.message
+                    return@button
+                }
+                val dialog = android.app.AlertDialog.Builder(activity)
+                    .setTitle("运行工作流？")
+                    .setMessage("$repo\n$name · $file\n分支或标签：${payload.getString("ref")}\n账号：$login\n可能触发发布或部署。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("运行") { _, _ ->
+                        if (sent) return@setPositiveButton
+                        sent = true
+                        val id = ++generation
+                        page.resetBody()
+                        page.loading("正在提交…")
+                        pool.execute {
+                            val result = runCatching { GitHub.dispatch("$path/dispatches", token, payload) }
+                            activity.runOnUiThread {
+                                if (activity.isDestroyed || activity.isFinishing || generation != id) return@runOnUiThread
+                                val error = result.exceptionOrNull()
+                                runs(when (error) {
+                                    null -> "已提交，记录可能稍后出现"
+                                    is DispatchRejected -> error.message.orEmpty()
+                                    else -> "结果未知，请先刷新记录，避免重复运行"
+                                })
+                            }
+                        }
+                    }.create()
+                if (Preferences(activity)[Options.secure]) {
+                    dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                dialog.show()
+            }
+            page.button("返回运行记录") { runs("") }
+        }
+    }
+
+
+    fun readme(source: SourceFile? = null) = open("README") { page ->
+        if (source != null) file(page, source) else load(page, api::readme, onNotFound = {
+            page.message("此仓库暂无可访问的 README")
+        }) { file(page, it) }
     }
 
     fun directory(path: String = "", ref: String? = null) {
@@ -106,7 +245,7 @@ internal class RepositoryBrowser(
         }
     }
 
-    private fun paging(page: TerminalPage, number: Int, count: Int, display: (Int) -> Unit) {
+    fun paging(page: TerminalPage, number: Int, count: Int, display: (Int) -> Unit) {
         if (count == PAGE_SIZE) page.button("下一页") { display(number + 1) }
         if (number > 1) page.button("上一页") { display(number - 1) }
     }
@@ -206,10 +345,21 @@ internal class RepositoryBrowser(
     private fun confirm(download: Download) = open("确认下载") { page ->
         page.card(download.filename(), bytesLabel(download.size), "保存到系统下载目录")
         if (download.valid()) {
-            if (GitHub.accelerationEnabled) page.message("系统下载管理器不使用应用内加速线路；继续将使用系统网络。", 12)
-            page.button(if (GitHub.accelerationEnabled) "使用系统网络下载" else "开始下载", primary = true) {
-                downloads.start(download)
-                back()
+            if (GitHub.accelerationEnabled) {
+                page.message("经加速线路下载，保存到系统下载目录；也可改用系统网络。", 12)
+                page.button("经加速线路下载", primary = true) {
+                    downloads.startRelay(RelayDownload(download.name, download.url, api.token, download.size))
+                    back()
+                }
+                page.button("使用系统网络下载") {
+                    downloads.start(download)
+                    back()
+                }
+            } else {
+                page.button("开始下载", primary = true) {
+                    downloads.start(download)
+                    back()
+                }
             }
         } else page.message("仅支持公开 GitHub 下载链接")
         page.button("取消", action = ::back)
@@ -222,6 +372,7 @@ internal class RepositoryBrowser(
                 page.button("刷新进度", action = ::refresh)
                 if (items.isEmpty()) page.message("暂无下载任务")
                 for ((title, state) in items) page.card(title, state)
+                if (downloads.active()) page.postDelayed({ if (page.isAttachedToWindow) refresh() }, 1500)
             }
         }
         refresh()

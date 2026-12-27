@@ -45,7 +45,9 @@ jobs:
       - name: Build signed release APK
         run: gradle testDebugUnitTest assembleRelease
         env:
+          WRISTGIT_APP_CLIENT_ID: ${{ vars.WRISTGIT_APP_CLIENT_ID }}
           WRISTGIT_CLIENT_ID: ${{ vars.WRISTGIT_CLIENT_ID }}
+          WRISTGIT_BUILTIN_RELAY_TOKEN: ${{ secrets.WRISTGIT_BUILTIN_RELAY_TOKEN }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       - name: Verify release APK signature
@@ -117,6 +119,7 @@ jobs:
         run: |
           set -euo pipefail
           bash -n relay/deploy-native.sh
+          bash -n relay/update-native.sh
           sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin wristgit-relay
           sudo env PATH="$PATH" bash relay/deploy-native.sh
           sudo systemctl is-active --quiet wristgit-relay
@@ -132,11 +135,13 @@ jobs:
       group: wristgit-release-${{ needs.apk.outputs.version }}
       cancel-in-progress: false
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: WristGit-release
           path: release
       - name: Publish verified APK
+        id: publish
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -151,6 +156,7 @@ jobs:
           # Never replace an APK that users may already have installed.
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::notice::Release $tag already exists. Bump versionName and versionCode to publish another version."
+            echo "created=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # A pre-existing tag without a release could point at other code.
@@ -172,3 +178,30 @@ jobs:
           fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "WristGit $VERSION" --generate-notes "$apk"
+          echo "created=true" >> "$GITHUB_OUTPUT"
+      - name: Upload APK to the update server
+        if: steps.publish.outputs.created == 'true'
+        shell: bash
+        env:
+          RELAY_TOKEN: ${{ secrets.WRISTGIT_BUILTIN_RELAY_TOKEN }}
+          VERSION: ${{ needs.apk.outputs.version }}
+        run: |
+          set -euo pipefail
+          apk="release/WristGit-$VERSION.apk"
+          if [[ ! -f "$apk" ]]; then
+            echo '::warning::Release APK is missing; skipping update server upload.'
+            exit 0
+          fi
+          if [[ -z "$RELAY_TOKEN" ]]; then
+            echo '::warning::WRISTGIT_BUILTIN_RELAY_TOKEN is not configured; skipping update server upload.'
+            exit 0
+          fi
+          if curl --fail --silent --show-error --cacert relay/update-cert.pem \
+              --connect-timeout 15 --max-time 180 \
+              -H "Authorization: Bearer $RELAY_TOKEN" \
+              --upload-file "$apk" \
+              "https://154.222.27.191:14313/update/WristGit-$VERSION.apk" >/dev/null; then
+            echo "Uploaded WristGit-$VERSION.apk to the update server."
+          else
+            echo '::warning::Update server upload failed; the app will fall back to GitHub Releases.'
+          fi

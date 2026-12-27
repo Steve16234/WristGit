@@ -2,6 +2,10 @@ plugins {
     id 'com.android.application' version '8.7.3'
     id 'org.jetbrains.kotlin.android' version '2.1.21'
 }
+def builtinRelayToken = (System.getenv('WRISTGIT_BUILTIN_RELAY_TOKEN') ?: '').trim().toLowerCase()
+if (builtinRelayToken && !(builtinRelayToken ==~ /[0-9a-f]{64}/)) {
+    throw new GradleException('WRISTGIT_BUILTIN_RELAY_TOKEN must be 64 hexadecimal characters')
+}
 android {
     namespace 'dev.wristgit'
     signingConfigs {
@@ -25,9 +29,11 @@ android {
     defaultConfig {
         minSdk 21
         targetSdk 34
-        versionCode 5
-        versionName '0.4.0'
+        versionCode 6
+        versionName '0.5.0'
+        resValue 'string', 'github_app_client_id', System.getenv('WRISTGIT_APP_CLIENT_ID') ?: 'unset'
         resValue 'string', 'oauth_client_id', System.getenv('WRISTGIT_CLIENT_ID') ?: 'Ov23liGD0O7tkylGLXak'
+        resValue 'string', 'builtin_relay_token', builtinRelayToken
     }
 }
 

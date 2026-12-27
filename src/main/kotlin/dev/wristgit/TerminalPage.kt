@@ -2,7 +2,10 @@ package dev.wristgit
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -24,18 +27,22 @@ import android.widget.TextClock
 import android.widget.TextView
 import kotlin.math.roundToInt
 
-private val ink = 0xff161116.toInt()
-private val white = 0xfff6edf1.toInt()
-private val muted = 0xffc0b5bb.toInt()
-private val surface = 0xff262626.toInt()
 private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
 internal class TerminalPage(context: Context) : LinearLayout(context) {
     private val prefs = Preferences(context)
     private val palette = prefs[Options.palette]
+    private val day = palette == Palette.GITHUB_LIGHT
+    private val ink = if (day) Color.WHITE else 0xff07150b.toInt()
+    private val primaryTextColor = if (day) 0xff1f2328.toInt() else 0xffe6edf3.toInt()
+    private val muted = if (day) 0xff59636e.toInt() else 0xffa0acb8.toInt()
+    private val surface = if (day) Color.WHITE else 0xff161b22.toInt()
+    private val border = if (day) 0xffd1d9e0.toInt() else 0xff30363d.toInt()
     private val accent = palette.accent
     private val light = palette.light
-    private val tone = Color.rgb(Color.red(accent) / 5, Color.green(accent) / 5, Color.blue(accent) / 5)
+    private val tone = if (day) 0xfff6f8fa.toInt() else if (palette == Palette.GITHUB) 0xff12261e.toInt() else Color.rgb(Color.red(accent) / 5, Color.green(accent) / 5, Color.blue(accent) / 5)
+    private val secondaryColor = if (day) muted else light
+    private val selectedFill = if (day) 0xffddf4ff.toInt() else accent
     private val font = prefs[Options.font] / 100f
     private val compact = prefs[Options.compact]
     private val clock = prefs[Options.clock]
@@ -44,6 +51,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     val round = Build.VERSION.SDK_INT >= 23 && resources.configuration.isScreenRound
     private val curve = round && prefs[Options.curve]
     val navigation = LinearLayout(context).apply { orientation = VERTICAL }
+    private var footerView: View? = null
     // Only the discovery page enables these callbacks. Keep other documents and
     // the horizontal pager's gesture behaviour unchanged.
     var onRefresh: (() -> Unit)? = null
@@ -101,6 +109,8 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
 
     init {
         orientation = VERTICAL
+        body.setBackgroundColor(if (day) Color.WHITE else Color.BLACK)
+        navigation.setBackgroundColor(if (day) tone else Color.BLACK)
         body.isVerticalScrollBarEnabled = !round
         body.overScrollMode = OVER_SCROLL_NEVER
         descendantFocusability = FOCUS_BEFORE_DESCENDANTS
@@ -121,6 +131,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         navigation.visibility = if (available < dp(120) && findFocus() is EditText) GONE else VISIBLE
         navigation.setPadding(side, if (round) w / 9 else dp(2), side, dp(2))
         rows.setPadding(side, 0, side, if (round) w / 5 else dp(10))
+        footerView?.setPadding(side, dp(2), side, dp(2))
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -148,7 +159,10 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
 
     private fun shape(color: Int, radius: Int = 18) = GradientDrawable().apply {
         setColor(color)
-        cornerRadius = dp(radius).toFloat()
+        cornerRadius = dp(if (day) minOf(radius, 9) else radius).toFloat()
+        if (day && (color == surface || color == tone || color == selectedFill)) {
+            setStroke(dp(1), if (color == selectedFill) 0xff80bfff.toInt() else border)
+        }
     }
 
     private fun View.tap(fill: Int, radius: Int, action: () -> Unit) {
@@ -170,11 +184,105 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             includeFontPadding = false
         }
 
-    private fun append(view: View, gap: Int = 5) {
+    fun append(view: View, gap: Int = 5) {
         rows.addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(gap)
         })
     }
+
+    // Recheck the actual label widths when the screen, system font or app text size changes.
+    private fun pair(left: TextView, right: TextView): View {
+        val gap = dp(if (compact) 4 else 6)
+        return object : LinearLayout(context) {
+            private var paired: Boolean? = null
+
+            init {
+                addView(left)
+                addView(right)
+            }
+
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val required = maxOf(dp(54), left.paint.measureText(left.text.toString()).roundToInt() + dp(12),
+                    right.paint.measureText(right.text.toString()).roundToInt() + dp(12))
+                val sideBySide = fitsPair(MeasureSpec.getSize(widthMeasureSpec), gap, required)
+                if (paired != sideBySide) {
+                    paired = sideBySide
+                    orientation = if (sideBySide) HORIZONTAL else VERTICAL
+                    for (i in 0..1) {
+                        getChildAt(i).layoutParams = if (sideBySide) {
+                            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { if (i == 1) marginStart = gap }
+                        } else LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                            if (i == 1) topMargin = gap
+                        }
+                    }
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }
+    }
+
+    fun actions(first: String, second: String, emphasize: Boolean = true, primary: () -> Unit, secondary: () -> Unit) {
+        fun item(label: String, main: Boolean, run: () -> Unit) =
+            text(label, 13, if (main) ink else if (day) primaryTextColor else light, true).apply {
+                gravity = Gravity.CENTER
+                minimumHeight = dp(48)
+                setPadding(dp(5), dp(5), dp(5), dp(5))
+                tap(if (main) accent else tone, 24, run)
+            }
+        append(pair(item(first, emphasize || !day, primary), item(second, false, secondary)))
+    }
+
+    fun shortcuts(group: String, vararg entries: Shortcut) {
+        val storage = context.getSharedPreferences("shortcuts", Context.MODE_PRIVATE)
+        val byId = entries.associateBy { it.id }
+        val start = rows.childCount
+        val gap = if (compact) 4 else 6
+        var pins = storage.getString(group, "").orEmpty().split(',').filter { it in byId }.distinct().take(2)
+        var count = 0
+        fun refresh() {
+            if (count > 0) rows.removeViews(start, count)
+            count = 0
+            fun tile(item: Shortcut, highlighted: Boolean): TextView {
+                val pinned = item.id in pins
+                val icon = context.getDrawable(item.icon)!!.mutate().apply {
+                    setTint(if (day) { if (highlighted) light else muted } else if (highlighted) ink else light)
+                    setBounds(0, 0, dp(18), dp(18))
+                }
+                return text(item.label, 13, if (highlighted && !day) ink else primaryTextColor, true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(5), dp(6), dp(5), dp(6))
+                    minimumHeight = dp(if (compact) 49 else 54)
+                    setCompoundDrawables(null, icon, null, null)
+                    compoundDrawablePadding = dp(3)
+                    contentDescription = item.label + if (pinned) "，已置顶，长按取消" else "，长按置顶"
+                    tap(if (highlighted) selectedFill else surface, 17, item.action)
+                    setOnLongClickListener {
+                        pins = togglePin(pins, item.id)
+                        storage.edit().putString(group, pins.joinToString(",")).apply()
+                        android.widget.Toast.makeText(context,
+                            if (pinned) "已取消置顶" else "已置顶 · " + item.label,
+                            android.widget.Toast.LENGTH_SHORT).show()
+                        post {
+                            refresh()
+                            body.smoothScrollTo(0, rows.getChildAt(start).top)
+                        }
+                        true
+                    }
+                }
+            }
+            val order = shortcutOrder(byId.keys.toList(), pins)
+            order.chunked(2).forEach { ids ->
+                val tiles = ids.map { id -> tile(byId.getValue(id), id in pins || (!day && pins.isEmpty() && id == order.first())) }
+                val row = if (tiles.size == 2) pair(tiles[0], tiles[1]) else tiles.first()
+                rows.addView(row, start + count, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(gap)
+                })
+                count++
+            }
+        }
+        refresh()
+    }
+
 
     fun header(title: String, back: (() -> Unit)? = null) {
         val bar = LinearLayout(context).apply {
@@ -182,9 +290,12 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             val inset = if (round) dp(13) else dp(4)
             setPadding(inset, 0, inset, 0)
             minimumHeight = dp(if (round) 28 else 32)
-            if (back != null) tap(Color.TRANSPARENT, 18, back)
+            if (back != null) {
+                tap(Color.TRANSPARENT, 18, back)
+                contentDescription = "返回 $title"
+            }
         }
-        val label = text(if (back == null) title else "‹  $title", 14, white, true).apply {
+        val label = text(if (back == null) title else "‹  $title", 14, primaryTextColor, true).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
             setPadding(0, 0, dp(4), 0)
@@ -195,14 +306,14 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             format24Hour = if (clock == "12") "h:mm" else "HH:mm"
             textSize = 12f * font.coerceAtMost(1.1f)
             typeface = medium
-            setTextColor(light)
+            setTextColor(secondaryColor)
         })
         navigation.addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     fun tabs(labels: List<String>, current: Int, select: (Int) -> Unit) {
         val track = TabStrip(context).apply {
-            background = shape(0xff1d1b1c.toInt(), 40).apply { setStroke(dp(1), 0x33ebe0e2) }
+            if (!day) background = shape(surface, 40).apply { setStroke(dp(1), border) }
             val pad = dp(3)
             setPadding(pad, pad, pad, pad)
         }
@@ -211,26 +322,46 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                 gravity = Gravity.CENTER
                 maxLines = 1
                 isSelected = index == current
-                tap(Color.TRANSPARENT, 40) { select(index) }
+                tap(Color.TRANSPARENT, 40) {
+                    if (index == current) body.smoothScrollTo(0, 0) else select(index)
+                }
             }
             track.addView(item, LayoutParams(0, dp(if (round) 30 else 34), 1f))
         }
-        track.bind(labels, current, accent, light, ink)
+        track.bind(labels, current, accent, light, if (day) primaryTextColor else ink, day)
         strip = track
         navigation.addView(track, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     fun section(title: String) {
-        append(text(title, 12, light, true).apply { setPadding(dp(10), dp(4), 0, 0) })
+        append(text(title, 12, secondaryColor, true).apply { setPadding(dp(10), dp(4), 0, 0) })
     }
 
     fun message(value: String, size: Int = 13, highlight: Boolean = false): View {
-        val line = text(value, size, if (highlight) white else muted, highlight).apply {
+        val line = text(value, size, if (highlight) primaryTextColor else muted, highlight).apply {
             gravity = Gravity.CENTER
             setPadding(dp(3), dp(5), dp(3), dp(5))
         }
         append(line)
         return line
+    }
+
+    /** A top-of-page notice that stays until the body is rebuilt. */
+    fun banner(value: String, action: (() -> Unit)? = null): View {
+        val row = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(11), dp(7), dp(9), dp(7))
+            background = shape(tone, 18)
+            if (action != null) tap(tone, 18, action)
+        }
+        row.addView(text(value, 12, primaryTextColor).apply { setPadding(0, 0, dp(6), 0) },
+            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        if (action != null) row.addView(text("重试", 12, light, true))
+        rows.addView(row, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(5)
+        })
+        return row
     }
 
     fun resetBody() {
@@ -239,26 +370,37 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     }
 
     fun document(source: Boolean): TextView {
-        val view = text("", 14, white).apply {
+        val view = text("", 14, primaryTextColor).apply {
             textSize = if (source) (12f * font) else prefs[Options.readerSize].toFloat()
             if (source) typeface = Typeface.MONOSPACE
             setTextIsSelectable(true)
             setLineSpacing(0f, 1.14f)
-            setTextColor(white)
+            setTextColor(primaryTextColor)
             setLinkTextColor(light)
             setPadding(dp(9), dp(10), dp(9), dp(10))
-            background = shape(0xff171719.toInt(), 14)
+            background = shape(if (day) surface else 0xff0d1117.toInt(), 14)
         }
         append(view)
         return view
     }
 
     fun reader(value: String, size: Int) {
-        append(text(value, size, white).apply {
+        append(text(value, size, primaryTextColor).apply {
             textSize = size.toFloat()
             setPadding(dp(10), dp(8), dp(10), dp(8))
             background = shape(surface)
         })
+    }
+
+    /** A centered circular avatar; it shows [letter] until a bitmap is set. */
+    fun avatar(letter: String, size: Int = 64): ImageView {
+        val view = AvatarView(context, letter, tone, secondaryColor)
+        val holder = LinearLayout(context).apply {
+            gravity = Gravity.CENTER
+            addView(view, LayoutParams(dp(size), dp(size)))
+        }
+        append(holder, 4)
+        return view
     }
 
     fun code(value: String) {
@@ -286,20 +428,33 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
 
     fun removeStatus(status: View) = rows.removeView(status)
 
+    /** Pin a toolbar below the scrolling body, above the on-screen keyboard. */
+    fun footer(view: View) {
+        footerView?.let { removeView(it) }
+        footerView = view
+        view.setBackgroundColor(if (day) tone else Color.BLACK)
+        addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+
     fun input(field: EditText) {
         field.apply {
-            background = shape(0xff201c1e.toInt(), 24).apply { setStroke(dp(1), (light and 0xffffff) or 0x77000000) }
+            background = shape(if (day) surface else 0xff0d1117.toInt(), 24).apply {
+                setStroke(dp(1), if (day) border else (light and 0xffffff) or 0x77000000)
+            }
+            if (day) setOnFocusChangeListener { _, focused ->
+                (background as GradientDrawable).setStroke(dp(if (focused) 2 else 1), if (focused) light else border)
+            }
             setPadding(dp(14), dp(8), dp(14), dp(8))
             minimumHeight = dp(44)
-            setTextColor(white)
+            setTextColor(primaryTextColor)
             setHintTextColor(muted)
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * font)
         }
         append(field, 8)
     }
 
-    fun button(title: String, primary: Boolean = false, action: () -> Unit): View {
-        val row = text(title, 14, if (primary) ink else light, true).apply {
+    fun button(title: String, primary: Boolean = false, action: () -> Unit): TextView {
+        val row = text(title, 14, if (primary) ink else if (day) primaryTextColor else light, true).apply {
             gravity = Gravity.CENTER
             minimumHeight = dp(44)
             setPadding(dp(10), dp(6), dp(10), dp(6))
@@ -307,6 +462,26 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         }
         append(row)
         return row
+    }
+
+    /** A compact chip for symbol or tool rows inside page content. */
+    fun chip(label: String, description: String, action: () -> Unit): TextView {
+        return text(label, 12, primaryTextColor, true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            minimumHeight = dp(32)
+            minimumWidth = dp(34)
+            setPadding(dp(5), dp(3), dp(5), dp(3))
+            contentDescription = description
+            tap(surface, 14, action)
+        }
+    }
+
+    fun darkModeSwitch(onChanged: () -> Unit) {
+        setting("深色模式", checked = !day) {
+            prefs.toggleDarkMode()
+            onChanged()
+        }
     }
 
     fun setting(
@@ -322,27 +497,34 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(46)
             setPadding(dp(11), dp(7), dp(11), dp(7))
-            tap(if (selected == true) tone else surface, 18, action)
+            tap(if (selected == true && day) selectedFill else if (selected == true) tone else surface, 18, action)
             isSelected = selected == true
         }
         if (icon != null || swatch != null) {
             row.addView(ImageView(context).apply {
                 if (icon != null) {
                     setImageResource(icon)
-                    setColorFilter(light)
+                    setColorFilter(secondaryColor)
                 }
                 if (swatch != null) background = shape(swatch, 20)
             }, LayoutParams(dp(19), dp(19)).apply { marginEnd = dp(8) })
         }
         row.addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(text(title, 14, white, true))
-            if (value.isNotEmpty()) addView(text(value, 12, light).apply {
+            addView(text(title, 14, primaryTextColor, true))
+            if (value.isNotEmpty()) addView(text(value, 12, secondaryColor).apply {
                 setPadding(0, dp(3), 0, 0)
             })
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         if (checked != null) {
             row.contentDescription = title + if (checked) "，开启" else "，关闭"
+            row.accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.isCheckable = true
+                    info.isChecked = checked
+                }
+            }
             row.addView(Switch(context).apply {
                 isChecked = checked
                 isClickable = false
@@ -354,16 +536,76 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                 }
             })
         } else if (selected != false) {
-            row.addView(text(if (selected == true) "✓" else "›", 18, light, true).apply {
+            row.addView(text(if (selected == true) "✓" else "›", 18, if (selected == true) light else secondaryColor, true).apply {
                 importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             })
         }
         append(row, if (compact) 3 else 5)
     }
 
+    fun jobDiagram(graph: RunGraph, select: (org.json.JSONObject) -> Unit) {
+        val lanes = minOf(3, graph.nodes.count { it.parents.isNotEmpty() })
+        val inset = dp(14 + lanes * 5)
+        val graphView = object : LinearLayout(context) {
+            private val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                strokeWidth = dp(1).coerceAtLeast(1).toFloat()
+                style = android.graphics.Paint.Style.STROKE
+                color = muted
+            }
+
+            override fun dispatchDraw(canvas: android.graphics.Canvas) {
+                fun middle(i: Int) = getChildAt(i).let { (it.top + it.bottom) / 2f }
+                val x = inset - dp(3).toFloat()
+                for ((i, node) in graph.nodes.withIndex()) {
+                    val y = middle(i)
+                    for (parent in node.parents) {
+                        val lane = dp(4 + i % 3 * 5).toFloat().coerceAtMost(x - dp(5))
+                        val from = middle(parent)
+                        canvas.drawLine(x, from, lane, from, pen)
+                        canvas.drawLine(lane, from, lane, y, pen)
+                        canvas.drawLine(lane, y, x, y, pen)
+                    }
+                    if (node.parents.isNotEmpty()) {
+                        canvas.drawLine(x - dp(3), y - dp(3), x, y, pen)
+                        canvas.drawLine(x - dp(3), y + dp(3), x, y, pen)
+                    } else {
+                        canvas.drawCircle(x - dp(3), y, dp(2).toFloat(), pen)
+                    }
+                }
+                super.dispatchDraw(canvas)
+            }
+        }.apply { orientation = VERTICAL }
+        graph.nodes.forEachIndexed { index, node ->
+            val job = node.job
+            val status = runState(job)
+            val color = when (job.optString("conclusion")) {
+                "success" -> if (day) 0xff1a7f37.toInt() else 0xff56d364.toInt()
+                "failure", "timed_out" -> if (day) 0xffcf222e.toInt() else 0xffff7b72.toInt()
+                else -> if (job.optString("status") == "in_progress") light else muted
+            }
+            val deps = if (node.parents.isEmpty()) "" else
+                "  ← " + node.parents.joinToString(",") { (it + 1).toString() }
+            val row = LinearLayout(context).apply {
+                orientation = VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(52)
+                setPadding(dp(9), dp(6), dp(7), dp(6))
+                addView(text("${index + 1}  ${job.optString("name")}", 13, primaryTextColor, true))
+                addView(text("$status$deps", 12, color, true).apply { setPadding(0, dp(3), 0, 0) })
+                tap(surface, 12) { select(job) }
+            }
+            graphView.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = inset
+                topMargin = dp(5)
+            })
+        }
+        append(graphView, 0)
+    }
+
+
     fun card(
         title: String, caption: String = "", meta: String = "",
-        icon: Int? = null, action: (() -> Unit)? = null
+        icon: Int? = null, owner: String = "", saved: Boolean = false, action: (() -> Unit)? = null
     ) {
         val card = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -375,12 +617,23 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         if (icon != null) {
             card.addView(ImageView(context).apply {
                 setImageResource(icon)
-                if (icon != R.drawable.ic_watch) setColorFilter(light)
+                if (icon != R.drawable.ic_watch) {
+                    val status = icon == R.drawable.ic_issue || icon == R.drawable.ic_pull
+                    setColorFilter(if (day && status && meta.contains("开放中")) 0xff1a7f37.toInt() else secondaryColor)
+                }
             }, LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(9) })
         }
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(text(title, 14, white, true).apply {
+            if (owner.isNotBlank()) {
+                addView(text(if (saved) "★ 已收藏 · $owner" else owner, 11,
+                    if (saved) accent else secondaryColor, saved).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(0, 0, 0, dp(2))
+                })
+            }
+            addView(text(title, 14, if (day && owner.isNotBlank()) light else primaryTextColor, true).apply {
                 if (action != null) {
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
@@ -393,11 +646,49 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                     ellipsize = TextUtils.TruncateAt.END
                 }
             })
-            if (meta.isNotBlank()) addView(text(meta, 11, light, true).apply {
+            if (meta.isNotBlank()) addView(text(meta, 11, secondaryColor, !day).apply {
                 setPadding(0, dp(6), 0, 0)
             })
         }
         card.addView(body, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         append(card, if (compact) 3 else 5)
+    }
+}
+
+/** Draws a circular avatar; without a bitmap it falls back to a letter on a filled circle. */
+private class AvatarView(
+    context: Context,
+    private val letter: String,
+    private val fillColor: Int,
+    private val inkColor: Int
+) : ImageView(context) {
+    private val clip = Path()
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = medium
+        textAlign = Paint.Align.CENTER
+        color = inkColor
+    }
+
+    init {
+        scaleType = ScaleType.CENTER_CROP
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val radius = minOf(width, height) / 2f
+        val save = canvas.save()
+        clip.rewind()
+        clip.addCircle(width / 2f, height / 2f, radius, Path.Direction.CW)
+        canvas.clipPath(clip)
+        if (drawable == null) {
+            fill.color = fillColor
+            canvas.drawCircle(width / 2f, height / 2f, radius, fill)
+            label.textSize = height * 0.42f
+            val baseline = height / 2f - (label.descent() + label.ascent()) / 2f
+            canvas.drawText(letter.trim().take(1).uppercase().ifEmpty { "?" }, width / 2f, baseline, label)
+        } else {
+            super.onDraw(canvas)
+        }
+        canvas.restoreToCount(save)
     }
 }

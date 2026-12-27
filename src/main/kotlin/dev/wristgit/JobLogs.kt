@@ -1,0 +1,89 @@
+package dev.wristgit
+
+import java.io.IOException
+import java.io.InputStream
+import java.net.URI
+import java.net.URL
+
+internal fun logPath(repo: String, job: Long, step: Int?): String {
+    require(job > 0 && (step == null || step > 0))
+    val suffix = if (step == null) "" else "/steps/$step"
+    return "${repositoryPath(repo)}/actions/jobs/$job$suffix/logs"
+}
+
+internal fun trustedLogUrl(location: String): Boolean = runCatching {
+    val uri = URI(location)
+    uri.scheme == "https" && uri.rawUserInfo == null && uri.port in setOf(-1, 443) &&
+        uri.fragment == null && isLogHost(uri.host.orEmpty())
+}.getOrDefault(false)
+
+internal data class JobLog(val text: String, val clipped: Boolean)
+
+private val ansi = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
+private val timePrefix = Regex("(?m)^\\d{4}-\\d\\d-\\d\\dT(\\d\\d:\\d\\d:\\d\\d)(?:\\.\\d+)?Z ")
+
+// Keep the tail, where compiler errors and the final exit status usually appear.
+internal fun readLog(input: InputStream, capacity: Int = 128 * 1024): JobLog {
+    val bytes = ByteArray(capacity)
+    var total = 0
+    while (true) {
+        val offset = total % capacity
+        val count = input.read(bytes, offset, capacity - offset)
+        if (count < 0) break
+        total += count
+        if (total > 12 * 1024 * 1024) throw IOException("日志超过 12 MB，请分步骤查看")
+    }
+    val start = total % capacity
+    val clipped = total > capacity
+    val raw = if (clipped) bytes.copyOfRange(start, capacity) + bytes.copyOfRange(0, start)
+        else bytes.copyOf(total)
+    val text = raw.decodeToString().removePrefix("\uFEFF").replace("\r\n", "\n")
+        .replace('\r', '\n').replace(ansi, "").replace(timePrefix, "$1 ")
+    return JobLog(text, clipped)
+}
+
+internal fun fetchJobLog(route: RelayState, path: String, token: String): JobLog =
+    requestJobLog(path, token, route::open)
+
+internal fun requestJobLog(path: String, token: String, open: (URL) -> RoutedConnection): JobLog {
+    val location = open(URL("https://api.github.com$path")).use { handle ->
+        with(handle.connection) {
+            connectTimeout = 9000
+            readTimeout = 15000
+            useCaches = false
+            instanceFollowRedirects = false
+            setRequestProperty("User-Agent", "WristGit")
+            setRequestProperty("Accept", "application/vnd.github+json")
+            if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer $token")
+            when (responseCode) {
+                200 -> return inputStream.use { readLog(it) }
+                302 -> getHeaderField("Location") ?: throw IOException("未收到日志地址")
+                401, 403 -> throw IOException("请登录并检查 Actions 读取权限")
+                404, 410 -> throw IOException("日志尚未生成、已过期或无权访问")
+                else -> throw IOException("暂时无法读取日志，请稍后重试")
+            }
+        }
+    }
+    if (!trustedLogUrl(location)) throw IOException("无法验证日志下载地址")
+    // Signed storage links are short lived. Do not forward the GitHub token or follow further redirects.
+    val handle = try {
+        open(URL(location))
+    } catch (_: IOException) {
+        throw IOException("无法建立日志连接，请检查网络和线路配置")
+    }
+    return handle.use {
+        val download = handle.connection
+        try {
+            download.instanceFollowRedirects = false
+            download.useCaches = false
+            download.connectTimeout = 9000
+            download.readTimeout = 15000
+            if (download.responseCode != 200) throw IOException("临时链接不可用")
+            download.inputStream.use { stream -> readLog(stream) }
+        } catch (error: IOException) {
+            // Never display the signed storage URL embedded in transport exceptions.
+            throw IOException(handle.relayFailure ?: if (error.message?.startsWith("日志超过") == true)
+                "日志超过 12 MB，请分步骤查看" else "日志下载失败，请刷新重试")
+        }
+    }
+}

@@ -15,6 +15,8 @@ internal class Option<T : Any>(
 }
 
 internal enum class Palette(val accent: Int, val light: Int) {
+    GITHUB_LIGHT(0xff1f883d.toInt(), 0xff0969da.toInt()),
+    GITHUB(0xff3fb950.toInt(), 0xff7ee787.toInt()),
     PINK(0xffff6699.toInt(), 0xffffb3ca.toInt()),
     MINT(0xff71e5ae.toInt(), 0xffb3f5d6.toInt()),
     BLUE(0xff77baff.toInt(), 0xffb7dcff.toInt()),
@@ -26,7 +28,9 @@ internal object Options {
     private fun flag(key: String, title: String, default: Boolean = true) =
         Option(key, title, default, true to "开启", false to "关闭")
 
-    val palette = Option("palette", "主题色", Palette.PINK,
+    val palette = Option("palette", "主题色", Palette.GITHUB_LIGHT,
+        Palette.GITHUB_LIGHT to "GitHub 浅色",
+        Palette.GITHUB to "GitHub 黑绿",
         Palette.PINK to "终端粉", Palette.MINT to "薄荷绿", Palette.BLUE to "晴空蓝",
         Palette.LILAC to "丁香紫", Palette.AMBER to "琥珀橙")
     val font = Option("font", "界面字号", 100, 90 to "小", 100 to "标准", 115 to "大", 130 to "特大")
@@ -63,16 +67,22 @@ internal object Options {
     val confirmLogout = flag("confirmLogout", "退出登录前确认", true)
 }
 
-internal class Preferences(context: Context) {
+internal fun switchedPalette(current: Palette, previousDark: String?): Palette {
+    if (current != Palette.GITHUB_LIGHT) return Palette.GITHUB_LIGHT
+    return Options.palette.resolve(previousDark).takeUnless { it == Palette.GITHUB_LIGHT } ?: Palette.GITHUB
+}
+
+internal class Preferences(private val context: Context) {
     private val store = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
     private val relaySecret by lazy {
         Session(context.getSharedPreferences("relay-secret", Context.MODE_PRIVATE), "WristGit.relay")
     }
 
+    /** Stored destination for the user's own relay. The built-in line does not use these keys. */
     fun relayAddress() = store.getString("relay.address", "").orEmpty()
     fun relayFingerprint() = store.getString("relay.fingerprint", "").orEmpty()
     private fun relayIdentity(config: RelayConfig) = config.address + "|" + config.fingerprint
-    fun relayConfig(): RelayConfig? = runCatching {
+    fun customRelayConfig(): RelayConfig? = runCatching {
         val config = RelayConfig.parse(relayAddress(), relayFingerprint(), relaySecret.token)
         // A crash between credential storage and preferences must never send a
         // newly entered token to the old, separately stored relay destination.
@@ -80,26 +90,52 @@ internal class Preferences(context: Context) {
         config
     }.getOrNull()
 
+    fun relaySource(): RelaySource =
+        RelaySource.fromStored(store.getString("relay.source", null), customRelayConfig() != null)
+
+    fun setRelaySource(source: RelaySource) {
+        store.edit().putString("relay.source", source.key).apply()
+    }
+
+    fun builtInRelayConfig(): RelayConfig? =
+        BuiltInRelay.config(context.getString(R.string.builtin_relay_token))
+
+    fun relayConfig(): RelayConfig? = when (relaySource()) {
+        RelaySource.BUILT_IN -> builtInRelayConfig()
+        RelaySource.CUSTOM -> customRelayConfig()
+    }
+
     fun saveRelay(address: String, fingerprint: String, token: String): RelayConfig {
-        val old = relayConfig()
+        val old = customRelayConfig()
         val config = RelayConfig.parse(address, fingerprint, token.ifBlank { old?.token.orEmpty() })
         require(token.isNotBlank() || (old != null && config.sameDestination(old))) {
             "更换线路地址或证书时必须重新输入访问令牌"
         }
         relaySecret.save(relayIdentity(config), config.token)
         store.edit().putString("relay.address", config.address)
-            .putString("relay.fingerprint", config.fingerprint).apply()
+            .putString("relay.fingerprint", config.fingerprint)
+            .putString("relay.source", RelaySource.CUSTOM.key).apply()
         return config
     }
 
-    fun relayPersistent() = relaySecret.persistent
+    fun relayPersistent() = relaySource() == RelaySource.BUILT_IN || relaySecret.persistent
 
     operator fun <T : Any> get(option: Option<T>): T =
         option.resolve(store.getString(option.key, null))
 
     operator fun <T : Any> set(option: Option<T>, value: T) {
         require(option.items.any { it.first == value })
-        store.edit().putString(option.key, value.toString()).apply()
+        val edit = store.edit()
+        if (option == Options.palette && value is Palette) {
+            val dark: Palette = if (value == Palette.GITHUB_LIGHT) get(Options.palette) else value
+            if (dark != Palette.GITHUB_LIGHT) edit.putString("lastDarkPalette", dark.name)
+        }
+        edit.putString(option.key, value.toString()).apply()
+    }
+
+    fun toggleDarkMode() {
+        val current = get(Options.palette)
+        this[Options.palette] = switchedPalette(current, store.getString("lastDarkPalette", null))
     }
 
     fun <T : Any> label(option: Option<T>) = option.label(get(option))
@@ -107,6 +143,13 @@ internal class Preferences(context: Context) {
     fun reset() {
         store.edit().clear().apply()
         relaySecret.clear()
+    }
+
+    /** Release version the user asked not to be reminded about on startup. */
+    fun skippedUpdate(): String = store.getString("update.skip", "").orEmpty()
+
+    fun skipUpdate(version: String) {
+        store.edit().putString("update.skip", version).apply()
     }
 
     fun queries() = Queries(

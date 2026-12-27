@@ -5,8 +5,10 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.view.MotionEvent
+import android.view.View
 import android.view.VelocityTracker
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.animation.Interpolator
 import android.widget.FrameLayout
 import kotlin.math.abs
@@ -33,6 +35,7 @@ internal class SwipePager(context: Context) :
     private val current get() = getChildAt(0) as TerminalPage
     private var sharedHeader = false
     private var offset = 0f
+    private var horizontalChild = false
 
     fun show(view: TerminalPage) {
         stop()
@@ -136,6 +139,7 @@ internal class SwipePager(context: Context) :
         velocity?.recycle()
         velocity = null
         dragging = false
+        horizontalChild = false
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -146,12 +150,14 @@ internal class SwipePager(context: Context) :
             startX = event.x
             startY = event.y
             velocity = VelocityTracker.obtain()
+            horizontalChild = horizontalScrollerAt(this, event.x, event.y)
         }
         val tracker = velocity ?: return super.dispatchTouchEvent(event)
         tracker.addMovement(event)
         val dx = event.x - startX
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
+                if (horizontalChild) return super.dispatchTouchEvent(event)
                 if (!dragging) {
                     val dy = abs(event.y - startY)
                     if (dy > slop && dy >= abs(dx)) {
@@ -189,5 +195,20 @@ internal class SwipePager(context: Context) :
             }
         }
         return super.dispatchTouchEvent(event)
+    }
+
+    /** True when the touch point sits inside a child that scrolls horizontally on its own. */
+    private fun horizontalScrollerAt(view: View, x: Float, y: Float): Boolean {
+        if (view !is ViewGroup) return false
+        for (i in view.childCount - 1 downTo 0) {
+            val child = view.getChildAt(i)
+            if (child.visibility != View.VISIBLE) continue
+            val cx = x + view.scrollX - child.left
+            val cy = y + view.scrollY - child.top
+            if (cx < 0 || cy < 0 || cx >= child.width || cy >= child.height) continue
+            if (child.canScrollHorizontally(1) || child.canScrollHorizontally(-1)) return true
+            if (horizontalScrollerAt(child, cx, cy)) return true
+        }
+        return false
     }
 }

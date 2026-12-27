@@ -5,10 +5,12 @@ import java.io.IOException
 
 internal class IssueRejected(message: String) : IOException(message)
 
-internal fun issuePath(repo: String): String {
+internal fun issuePath(repo: String) = repositoryPath(repo) + "/issues"
+
+internal fun repositoryPath(repo: String): String {
     require(repo.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+")) &&
         repo.substringAfter('/') !in setOf(".", "..")) { "仓库名称无效" }
-    return "/repos/$repo/issues"
+    return "/repos/$repo"
 }
 
 internal data class IssueDraft(val title: String, val body: String) {
@@ -22,7 +24,7 @@ internal data class IssueDraft(val title: String, val body: String) {
 internal fun issueFailure(status: Int, remaining: String?): IOException = when (status) {
     401 -> IssueRejected("凭据已失效，请重新登录")
     403 -> IssueRejected(if (remaining == "0") "API 请求额度不足，请稍后再试" else
-        "权限不足或访问受限。请在“我的”申请公开仓库写权限，或使用 Issues:write 细粒度令牌。")
+        "权限不足或访问受限。请在“我的 → 账号管理”重新授权常用功能，或使用 Issues:write 细粒度令牌。")
     404 -> IssueRejected("仓库不存在或无发布权限")
     410 -> IssueRejected("此仓库未开启 Issue")
     422 -> IssueRejected("标题或正文不符合要求，或触发 GitHub 限流")

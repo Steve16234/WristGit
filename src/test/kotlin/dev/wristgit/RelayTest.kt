@@ -49,7 +49,10 @@ class RelayTest {
     }
 
     @Test fun connectRequestAllowsOnlyExactGithubDestination() {
-        for (host in listOf("github.com", "api.github.com")) {
+        for (host in listOf("github.com", "api.github.com", "productionresultssa12.blob.core.windows.net",
+            "pipelines.actions.githubusercontent.com", "results-receiver.actions.githubusercontent.com",
+            "objects.githubusercontent.com", "avatars.githubusercontent.com",
+            "release-assets.githubusercontent.com", "raw.githubusercontent.com", "codeload.github.com")) {
             for (version in listOf("1.0", "1.1")) {
                 assertTrue(validConnect("CONNECT $host:443 HTTP/$version\r\n\r\n", host))
             }

@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -36,6 +37,22 @@ func TestConnectValidation(t *testing.T) {
 		status int
 	}{
 		{valid, 200},
+		{connectRequest("productionresultssa12.blob.core.windows.net:443", testToken), 200},
+		{connectRequest("results-receiver.actions.githubusercontent.com:443", testToken), 200},
+		{connectRequest("pipelines.actions.githubusercontent.com:443", testToken), 200},
+		{connectRequest("objects.githubusercontent.com:443", testToken), 200},
+		{connectRequest("avatars.githubusercontent.com:443", testToken), 200},
+		{connectRequest("release-assets.githubusercontent.com:443", testToken), 200},
+		{connectRequest("raw.githubusercontent.com:443", testToken), 200},
+		{connectRequest("codeload.github.com:443", testToken), 200},
+		{connectRequest("avatars.githubusercontent.com:443", "wrong"), 407},
+		{connectRequest("release-assets.githubusercontent.com:80", testToken), 403},
+		{connectRequest("release-assets.githubusercontent.com.evil.org:443", testToken), 403},
+		{connectRequest("productionresultssa12.blob.core.windows.net:443", "wrong"), 407},
+		{connectRequest("other.blob.core.windows.net:443", testToken), 403},
+		{connectRequest("productionresultssa12.blob.core.windows.net:80", testToken), 403},
+		{connectRequest("productionresultssa1.blob.core.windows.net.example.org:443", testToken), 403},
+		{connectRequest("evil.actions.githubusercontent.com:443", testToken), 403},
 		{connectRequest("github.com:443", testToken), 200},
 		{connectRequest("api.github.com:80", testToken), 403},
 		{connectRequest("evil.example:443", testToken), 403},
@@ -74,6 +91,46 @@ func TestPublicAddressValidation(t *testing.T) {
 		}}
 	if _, err := r.connect(context.Background(), "api.github.com"); err == nil {
 		t.Fatal("mixed DNS was accepted")
+	}
+}
+
+func TestIPLimiterLimitsPerIPConcurrency(t *testing.T) {
+	l := newIPLimiter(2)
+	for i := 0; i < 2; i++ {
+		if !l.allow("192.0.2.1") {
+			t.Fatalf("connection %d was rejected", i)
+		}
+	}
+	if l.allow("192.0.2.1") {
+		t.Fatal("connection over per-IP concurrency limit was accepted")
+	}
+	if !l.allow("192.0.2.2") {
+		t.Fatal("another IP was rejected")
+	}
+	l.release("192.0.2.1")
+	if !l.allow("192.0.2.1") {
+		t.Fatal("released slot was not reusable")
+	}
+}
+
+func TestIPLimiterHasNoGlobalCap(t *testing.T) {
+	l := newIPLimiter(2)
+	for i := 0; i < 20; i++ {
+		ip := fmt.Sprintf("192.0.2.%d", i+1)
+		for j := 0; j < 2; j++ {
+			if !l.allow(ip) {
+				t.Fatalf("IP %s connection %d was rejected", ip, j)
+			}
+		}
+	}
+}
+
+func TestClientIP(t *testing.T) {
+	if got := clientIP(&net.TCPAddr{IP: net.ParseIP("2001:db8::1"), Port: 443}); got != "2001:db8::1" {
+		t.Fatalf("IPv6 client IP = %q", got)
+	}
+	if got := clientIP(&net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 443}); got != "192.0.2.1" {
+		t.Fatalf("IPv4 client IP = %q", got)
 	}
 }
 

@@ -6,7 +6,7 @@
 
     <!-- GitHub mark -->
     <path
-        android:fillColor="#101820"
+        android:fillColor="#0D1117"
         android:pathData="M46,2 A44,44 0,1 1,46,90 A44,44 0,1 1,46,2 Z" />
     <path
         android:fillColor="#FFFFFF"
@@ -21,21 +21,21 @@
             C76,63 65.5,67 55.5,68 C57.5,69.5 59,73 59,77
             L59,88 Q46,92 33,88 Z" />
 
-    <!-- Mint watch with a dark outline and crown -->
+    <!-- Green watch with a dark outline and crown -->
     <path
-        android:fillColor="#101820"
+        android:fillColor="#0D1117"
         android:pathData="M63,61 L65,53 Q66,49 70,49 H83 Q87,49 88,53
             L90,61 Q95,65 95,68 H96 Q99,68 99,71 V77 Q99,80 96,80 H95
             Q94,84 90,88 L88,96 Q87,100 83,100 H70 Q66,100 65,96
             L63,88 A19,19 0,0 1,63,61 Z" />
     <path
-        android:fillColor="#71E5AE"
+        android:fillColor="#3FB950"
         android:pathData="M67,64 L69,54 H84 L86,64 Z M67,85 L69,95 H84 L86,85 Z" />
     <path
-        android:fillColor="#71E5AE"
+        android:fillColor="#3FB950"
         android:pathData="M76.5,58 A16.5,16.5 0,1 1,76.5,91 A16.5,16.5 0,1 1,76.5,58 Z" />
     <path
-        android:fillColor="#101820"
+        android:fillColor="#0D1117"
         android:pathData="M76.5,62 A12.5,12.5 0,1 1,76.5,87 A12.5,12.5 0,1 1,76.5,62 Z" />
     <path
         android:strokeColor="#FFFFFF"

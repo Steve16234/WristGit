@@ -98,7 +98,7 @@ internal fun contentsPath(repo: String, path: String, ref: String?): String {
     return "/repos/$repo/contents$suffix" + (ref?.let { "?ref=" + it.formEncoded() } ?: "")
 }
 
-internal class RepositoryApi(private val repo: String, private val token: String) {
+internal class RepositoryApi(private val repo: String, val token: String) {
     fun readme() = parseSource(GitHub.get("/repos/$repo/readme", token))
 
     fun directory(path: String, ref: String?) = parseDirectory(GitHub.list(contentsPath(repo, path, ref), token))

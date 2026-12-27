@@ -66,9 +66,12 @@ internal fun markdownRenderer(activity: Activity, base: String?, accent: Int): M
         .usePlugin(TablePlugin.create(activity))
         .usePlugin(object : AbstractMarkwonPlugin() {
             override fun configureTheme(builder: MarkwonTheme.Builder) {
+                val day = accent == Palette.GITHUB_LIGHT.light
                 builder.linkColor(accent).blockQuoteColor(accent)
-                    .codeTextColor(accent).codeBlockTextColor(0xffe6edf3.toInt())
-                    .codeBackgroundColor(0xff302f34.toInt()).codeBlockBackgroundColor(0xff252529.toInt())
+                    .codeTextColor(if (day) 0xff1f2328.toInt() else accent)
+                    .codeBlockTextColor(if (day) 0xff1f2328.toInt() else 0xffe6edf3.toInt())
+                    .codeBackgroundColor(if (day) 0xffeff1f3.toInt() else 0xff21262d.toInt())
+                    .codeBlockBackgroundColor(if (day) 0xfff6f8fa.toInt() else 0xff161b22.toInt())
                     .headingTextSizeMultipliers(floatArrayOf(1.36f, 1.24f, 1.15f, 1.1f, 1f, 1f))
             }
 
