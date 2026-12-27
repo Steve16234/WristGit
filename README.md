@@ -1,4 +1,4 @@
-# WristGit 0.6.4
+# WristGit 0.6.10
 
 面向 Android 5.0 及以上的独立第三方客户端。无需手机配对。请在联网且可用 GitHub API 的设备上使用，旧系统可能有证书兼容问题。
 
@@ -36,7 +36,7 @@
 仓库概览直接显示默认分支的 README 正文。顶部可进入代码或仓库工具。公开仓库可从正文底部查看原文件和下载，工具区提供 Actions、发行版、仓库动态和本地收藏。
 
 - 代码浏览支持切换分支、逐级进入目录、点「筛选名称」在当前目录所有已加载页中查找文件和文件夹（忽略大小写）、按行号分页读源码。点顶栏或向右滑动返回。GitHub 目录接口最多返回 1000 项。
-- Markdown 文件可切换预览与源码。Issue、PR 和版本说明也支持 Markdown。支持标题、引用、代码块、表格、任务列表和图片；图片按屏幕宽度等比缩小显示，支持 GitHub 相对路径与 raw 地址，也支持其他 HTTPS 图片，单张最大 3 MB，遵循加速线路设置。出于手表内存限制，Markdown 文件最大渲染 96 KB，UTF-8 文本文件最大预览 256 KB。二进制或更大的文件可直接下载。
+- Markdown 文件可切换预览与源码。Issue、PR 和版本说明也支持 Markdown。支持标题、引用、代码块、表格、任务列表和图片；图片按屏幕宽度等比缩小显示，支持 GitHub 相对路径与 raw 地址，也支持其他 HTTPS 图片，单张最大 3 MB，遵循加速线路设置；已加载的图片会在内存中缓存（上限 6 MB），重复预览无需重新下载。出于手表内存限制，Markdown 文件最大渲染 96 KB，UTF-8 文本文件最大预览 256 KB。二进制或更大的文件可直接下载。
  - 新建 Issue、发表评论、编辑 Issue 正文、填写 PR 说明、编辑 Gist 内容和项目草稿任务说明都在独立的 Markdown 编辑页完成：页面底部固定一排常用符号（粗体、斜体、删除线、行内代码、代码块、标题、引用、无序/有序/任务列表、链接、图片、分隔线），点按在光标处插入，选中文本时自动包裹；点「完成并回填」把结果带回原页面，直接返回则放弃本次编辑。编辑页可点「预览」查看渲染效果，再点「返回编辑」继续修改；预览仅显示前 96 KB，回填内容不受影响。
 - 进入 Release 后可下载发布附件或该标签的源码压缩包。在文件页点「下载文件」下载单个文件。开启加速线路时，确认页提供「经加速线路下载」（应用内下载并保存到公共 Download 目录），也可选择「使用系统网络下载」由系统下载管理器完成；未开启加速时使用系统下载管理器。在「我的 → 下载管理」查看进度。仅支持公开 GitHub 下载地址；登录令牌只发往 api.github.com，重定向后不转发。Android 6–9 首次下载需要授予存储权限。
 
@@ -54,7 +54,7 @@
 
 ## 构建
 从 [GitHub Releases](https://github.com/Steve16234/WristGit/releases/latest) 下载最新固定签名的正式版 APK。也可以打开 [Android APK](https://github.com/Steve16234/WristGit/actions/workflows/android.yml) → 最近成功的运行 → Artifacts → WristGit-release，解压后安装。main 分支构建并验签成功后，CI 根据实际 APK 的版本自动创建 `v<versionName>` Release，例如 `v0.6.4`。同版本的 Release 不会被覆盖；发布新版本前递增 `versionName` 和 `versionCode`。CI 从仓库 Actions Secrets 读取 `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD` 和可选的 `KEY_PASSWORD`（与密钥库密码相同可省略），签名证书别名为 `release`。构建前后均验证固定证书的 SHA-256 指纹；缺少凭据、签名不匹配或测试失败时不会上传 APK。签名密钥和密码不会写入仓库。
-本地可用 JDK 17、Android SDK 35 和 Gradle 8.9 在本目录运行 gradle assembleDebug。输出在 build/outputs/apk/debug/。本地正式版构建使用相同的 `WRISTGIT_KEYSTORE_PATH`、`KEYSTORE_PASSWORD` 和可选 `KEY_PASSWORD` 环境变量，运行 `gradle assembleRelease`；切勿提交密钥文件或密码。未附 Gradle Wrapper。
+本地可用 JDK 17、Android SDK 35 和 Gradle 8.9 在本目录运行 gradle assembleDebug。输出在 build/outputs/apk/debug/。本地正式版构建使用相同的 `WRISTGIT_KEYSTORE_PATH`、`KEYSTORE_PASSWORD` 和可选 `KEY_PASSWORD` 环境变量，运行 `gradle assembleRelease`；切勿提交密钥文件或密码。正式版默认启用 R8 代码混淆与资源压缩，映射文件位于 `build/outputs/mapping/release/mapping.txt`，CI 也会将其作为 `WristGit-mapping` 产物上传，用于还原混淆后的崩溃堆栈。未附 Gradle Wrapper。
 构建带内置线路的 APK 时设置 `WRISTGIT_BUILTIN_RELAY_TOKEN`（64 位十六进制访问令牌）；本地用环境变量，GitHub Actions 用同名 Secret。该值不会写入源码或日志；不要提交到仓库。未设置时仍可编译，内置线路显示未配置。main 分支发布新版本后，CI 会用该令牌把 APK 上传到更新服务器（`https://154.222.27.191:14313/update/WristGit-<版本>.apk`，证书为仓库中的 `relay/update-cert.pem`）；上传失败只给出警告，应用会回退 GitHub Releases。
 应用源码使用 Kotlin，位于 `src/main/kotlin/dev/wristgit/`。运行 `gradle testDebugUnitTest` 可在本地运行单元测试，覆盖设备码授权轮询、圆屏缩放、偏好设置、查询参数、加速线路与下载、头像、Markdown 编辑、应用内更新和 Actions 流程图等逻辑，无需连接手表或使用 GitHub 凭据。默认不访问网络；设置 `WRISTGIT_LIVE_TEST` 时额外执行更新源的实网测试，设置 `WRISTGIT_RELAY_TOKEN` 时额外执行经内置线路的实网测试。
 

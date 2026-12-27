@@ -19,6 +19,10 @@ import kotlin.math.roundToInt
 private const val MAX_IMAGE_BYTES = 3 * 1024 * 1024
 private const val MAX_IMAGE_REDIRECTS = 4
 private const val IMAGE_USER_AGENT = "WristGit/0.6.7"
+private const val IMAGE_CACHE_BYTES = 6 * 1024 * 1024
+
+/** Decoded images stay in memory so reopening a preview does not download them again. */
+private val imageCache = WeightedLruCache<String, Bitmap>(IMAGE_CACHE_BYTES) { it.byteCount }
 
 private val ipv4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
 
@@ -77,8 +81,9 @@ internal class MarkdownImageHandler(
 
     override fun handle(source: String, uri: Uri): ImageItem {
         val url = markdownImageUrl(null, source) ?: throw IOException("图片地址不受支持")
-        val bytes = readImageBytes(url)
-        val bitmap = decodeImage(bytes, maxWidthPx, maxWidthPx * 3) ?: throw IOException("图片无法解码")
+        val bitmap = imageCache.get(url) ?: decodeImage(readImageBytes(url), maxWidthPx, maxWidthPx * 3)
+            ?.also { imageCache.put(url, it) }
+            ?: throw IOException("图片无法解码")
         return ImageItem.withResult(BitmapDrawable(resources, bitmap))
     }
 }

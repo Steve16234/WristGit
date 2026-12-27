@@ -97,6 +97,12 @@ jobs:
           name: WristGit-release
           path: build/outputs/apk/release/*.apk
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WristGit-mapping
+          path: build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 30
       - name: Remove temporary release keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/wristgit-release.jks"
