@@ -1,6 +1,7 @@
 package dev.wristgit
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MarkdownEditorTest {
@@ -62,5 +63,15 @@ class MarkdownEditorTest {
         assertEquals(MarkdownEdit("hello\n---", 9, 9), applyMarkdown("hello", 5, 5, MarkdownAction.Divider))
         assertEquals(MarkdownEdit("---\nhello", 4, 4), applyMarkdown("hello", 0, 0, MarkdownAction.Divider))
         assertEquals(MarkdownEdit("a\n---\nb", 5, 5), applyMarkdown("a\nb", 1, 1, MarkdownAction.Divider))
+    }
+
+    @Test fun previewStopsAtTheSharedMarkdownLimit() {
+        assertEquals(MarkdownPreview("hello", false), markdownPreviewContent("hello"))
+        val exact = "x".repeat(MD_LIMIT)
+        assertEquals(MarkdownPreview(exact, false), markdownPreviewContent(exact))
+        val large = "y".repeat(MD_LIMIT + 5)
+        val preview = markdownPreviewContent(large)
+        assertEquals(MD_LIMIT, preview.text.length)
+        assertTrue(preview.truncated)
     }
 }

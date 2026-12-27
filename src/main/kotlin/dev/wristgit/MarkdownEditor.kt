@@ -3,10 +3,12 @@ package dev.wristgit
 import android.content.Context
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.TextView
 
 /** Markdown snippets offered at the bottom of the editor page. */
 internal enum class MarkdownAction(val symbol: String, val title: String) {
@@ -26,6 +28,14 @@ internal enum class MarkdownAction(val symbol: String, val title: String) {
 }
 
 internal data class MarkdownEdit(val text: String, val selectionStart: Int, val selectionEnd: Int)
+
+internal data class MarkdownPreview(val text: String, val truncated: Boolean)
+
+/** Limit the editor preview to the same size the other Markdown views render. */
+internal fun markdownPreviewContent(text: String): MarkdownPreview {
+    val truncated = text.length > MD_LIMIT
+    return MarkdownPreview(if (truncated) text.take(MD_LIMIT) else text, truncated)
+}
 
 /**
  * Insert one Markdown snippet at the cursor, or wrap the selected text.
@@ -172,14 +182,9 @@ internal fun RepositoryBrowser.openMarkdownEditor(
             isVerticalScrollBarEnabled = true
         }
         page.input(editor)
-        var finished = false
-        page.button("完成并回填", primary = true) {
-            if (finished) return@button
-            finished = true
-            val imm = page.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.hideSoftInputFromWindow(editor.windowToken, 0)
-            onDone(editor.text.toString())
-            back()
+        val preview = page.document(false).apply { visibility = View.GONE }
+        val previewNote = page.message("预览仅显示前 96 KB，回填内容不受影响", 12).apply {
+            visibility = View.GONE
         }
         val gap = (3 * page.resources.displayMetrics.density).toInt().coerceAtLeast(1)
         val strip = LinearLayout(page.context).apply { orientation = LinearLayout.HORIZONTAL }
@@ -199,10 +204,69 @@ internal fun RepositoryBrowser.openMarkdownEditor(
                 marginEnd = gap
             })
         }
-        page.footer(HorizontalScrollView(page.context).apply {
+        val toolbar = HorizontalScrollView(page.context).apply {
             isHorizontalScrollBarEnabled = false
             addView(strip)
-        })
+        }
+        var previewing = false
+        var renderId = 0
+        var previewButton: TextView? = null
+        fun showEditor() {
+            previewing = false
+            renderId++
+            preview.visibility = View.GONE
+            previewNote.visibility = View.GONE
+            editor.visibility = View.VISIBLE
+            toolbar.visibility = View.VISIBLE
+            previewButton?.text = "预览"
+            previewButton?.contentDescription = "预览 Markdown"
+        }
+        fun showPreview() {
+            val imm = page.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.hideSoftInputFromWindow(editor.windowToken, 0)
+            previewing = true
+            val id = ++renderId
+            editor.visibility = View.GONE
+            preview.visibility = View.VISIBLE
+            previewNote.visibility = View.GONE
+            toolbar.visibility = View.GONE
+            previewButton?.text = "返回编辑"
+            previewButton?.contentDescription = "返回编辑"
+            val content = markdownPreviewContent(editor.text.toString())
+            if (content.text.isBlank()) {
+                preview.text = "暂无内容"
+                return
+            }
+            preview.text = "正在生成预览…"
+            val renderer = markdownRenderer(activity, null, Preferences(page.context)[Options.palette].light)
+            pool.execute {
+                val parsed = try {
+                    renderer.toMarkdown(content.text)
+                } catch (_: Exception) {
+                    null
+                } catch (_: StackOverflowError) {
+                    null
+                }
+                activity.runOnUiThread {
+                    if (id != renderId || !previewing) return@runOnUiThread
+                    if (activity.isFinishing || activity.isDestroyed || !preview.isAttachedToWindow) return@runOnUiThread
+                    if (parsed == null) preview.text = content.text else renderer.setParsedMarkdown(preview, parsed)
+                    previewNote.visibility = if (content.truncated) View.VISIBLE else View.GONE
+                }
+            }
+        }
+        previewButton = page.button("预览") { if (previewing) showEditor() else showPreview() }
+        previewButton?.contentDescription = "预览 Markdown"
+        var finished = false
+        page.button("完成并回填", primary = true) {
+            if (finished) return@button
+            finished = true
+            val imm = page.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.hideSoftInputFromWindow(editor.windowToken, 0)
+            onDone(editor.text.toString())
+            back()
+        }
+        page.footer(toolbar)
     }
 }
 
