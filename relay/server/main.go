@@ -268,17 +268,37 @@ func (r relay) serve(client net.Conn) {
 }
 
 func main() {
-	tokenBytes, err := os.ReadFile("/run/wristgit-relay/token")
-	token := strings.TrimSpace(string(tokenBytes))
-	if err != nil || !validToken(token) {
-		log.Fatal("invalid relay token file")
+	dir, address := "/run/wristgit-relay", ":8443"
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "--init-native-credentials":
+			if len(os.Args) != 3 {
+				log.Fatal("usage: relay --init-native-credentials DIR")
+			}
+			if err := generateIdentity(os.Args[2]); err != nil {
+				log.Fatalf("create relay identity: %v", err)
+			}
+			log.Print("generated and validated relay identity")
+			return
+		case "--native", "--check-native":
+			if len(os.Args) != 2 {
+				log.Fatal("unexpected native argument")
+			}
+			dir, address = "/etc/wristgit-relay", ":14312"
+		default:
+			log.Fatal("unknown command")
+		}
 	}
-	cert, err := tls.LoadX509KeyPair("/run/wristgit-relay/cert.pem", "/run/wristgit-relay/key.pem")
+	token, cert, err := loadIdentity(dir)
 	if err != nil {
-		log.Fatal("invalid relay TLS files")
+		log.Fatal(err)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--check-native" {
+		log.Print("relay token and TLS certificate verified")
+		return
 	}
 	config := &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-	listener, err := tls.Listen("tcp", ":8443", config)
+	listener, err := tls.Listen("tcp", address, config)
 	if err != nil {
 		log.Fatal("relay listen failed")
 	}
