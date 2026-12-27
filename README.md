@@ -1,4 +1,4 @@
-# WristGit 0.6.3
+# WristGit 0.6.4
 
 面向 Android 5.0 及以上的独立第三方客户端。无需手机配对。请在联网且可用 GitHub API 的设备上使用，旧系统可能有证书兼容问题。
 
@@ -53,7 +53,7 @@
 - **关于与更新**：「关于」显示当前版本，可手动点「检查更新」。应用启动时会自动检查 GitHub 最新发行版；发现新版本时提示版本号和更新说明，可选择「立即更新」「稍后」或「忽略此版本」。更新包优先从内置更新服务器（154.222.27.191:14313，固定证书）下载，失败时回退 GitHub Releases；下载完成后由系统安装器确认安装，安装完成后重新打开应用生效；首次安装需要允许「安装未知应用」。检查更新不需要登录，也不发送登录令牌；自动检查失败时不会提示，不影响正常使用。
 
 ## 构建
-从 [GitHub Releases](https://github.com/Steve16234/WristGit/releases/latest) 下载最新固定签名的正式版 APK。也可以打开 [Android APK](https://github.com/Steve16234/WristGit/actions/workflows/android.yml) → 最近成功的运行 → Artifacts → WristGit-release，解压后安装。main 分支构建并验签成功后，CI 根据实际 APK 的版本自动创建 `v<versionName>` Release，例如 `v0.6.3`。同版本的 Release 不会被覆盖；发布新版本前递增 `versionName` 和 `versionCode`。CI 从仓库 Actions Secrets 读取 `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD` 和可选的 `KEY_PASSWORD`（与密钥库密码相同可省略），签名证书别名为 `release`。构建前后均验证固定证书的 SHA-256 指纹；缺少凭据、签名不匹配或测试失败时不会上传 APK。签名密钥和密码不会写入仓库。
+从 [GitHub Releases](https://github.com/Steve16234/WristGit/releases/latest) 下载最新固定签名的正式版 APK。也可以打开 [Android APK](https://github.com/Steve16234/WristGit/actions/workflows/android.yml) → 最近成功的运行 → Artifacts → WristGit-release，解压后安装。main 分支构建并验签成功后，CI 根据实际 APK 的版本自动创建 `v<versionName>` Release，例如 `v0.6.4`。同版本的 Release 不会被覆盖；发布新版本前递增 `versionName` 和 `versionCode`。CI 从仓库 Actions Secrets 读取 `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD` 和可选的 `KEY_PASSWORD`（与密钥库密码相同可省略），签名证书别名为 `release`。构建前后均验证固定证书的 SHA-256 指纹；缺少凭据、签名不匹配或测试失败时不会上传 APK。签名密钥和密码不会写入仓库。
 本地可用 JDK 17、Android SDK 35 和 Gradle 8.9 在本目录运行 gradle assembleDebug。输出在 build/outputs/apk/debug/。本地正式版构建使用相同的 `WRISTGIT_KEYSTORE_PATH`、`KEYSTORE_PASSWORD` 和可选 `KEY_PASSWORD` 环境变量，运行 `gradle assembleRelease`；切勿提交密钥文件或密码。未附 Gradle Wrapper。
 构建带内置线路的 APK 时设置 `WRISTGIT_BUILTIN_RELAY_TOKEN`（64 位十六进制访问令牌）；本地用环境变量，GitHub Actions 用同名 Secret。该值不会写入源码或日志；不要提交到仓库。未设置时仍可编译，内置线路显示未配置。main 分支发布新版本后，CI 会用该令牌把 APK 上传到更新服务器（`https://154.222.27.191:14313/update/WristGit-<版本>.apk`，证书为仓库中的 `relay/update-cert.pem`）；上传失败只给出警告，应用会回退 GitHub Releases。
 应用源码使用 Kotlin，位于 `src/main/kotlin/dev/wristgit/`。运行 `gradle testDebugUnitTest` 可在本地运行单元测试，覆盖设备码授权轮询、圆屏缩放、偏好设置、查询参数、加速线路与下载、头像、Markdown 编辑、应用内更新和 Actions 流程图等逻辑，无需连接手表或使用 GitHub 凭据。默认不访问网络；设置 `WRISTGIT_LIVE_TEST` 时额外执行更新源的实网测试，设置 `WRISTGIT_RELAY_TOKEN` 时额外执行经内置线路的实网测试。
