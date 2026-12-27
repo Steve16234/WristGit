@@ -140,6 +140,93 @@ class RelayTest {
         }
     }
 
+    @Test fun sharedProxyKeepsOneTunnelForSequentialTraffic() = withServer { server, fingerprint ->
+        val payloads = listOf("first", "second")
+        val served = CompletableFuture.supplyAsync {
+            server.accept().use { peer ->
+                peer.soTimeout = 5000
+                readTunnelHeader(peer.getInputStream())
+                peer.getOutputStream().write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray())
+                peer.getOutputStream().flush()
+                val input = java.io.DataInputStream(peer.getInputStream())
+                val got = mutableListOf<String>()
+                for (payload in payloads) {
+                    val buffer = ByteArray(payload.length)
+                    input.readFully(buffer)
+                    got.add(String(buffer))
+                    peer.getOutputStream().write(buffer)
+                    peer.getOutputStream().flush()
+                }
+                got
+            }
+        }
+        val cfg = RelayConfig.parse("127.0.0.1:${server.localPort}", fingerprint, token)
+        val proxy = RelayProxy.forConfig(cfg)
+        assertSame(proxy, RelayProxy.forConfig(RelayConfig.parse(cfg.address, fingerprint, token)))
+        try {
+            Socket().use { local ->
+                local.connect(InetSocketAddress("127.0.0.1", (proxy.proxy.address() as InetSocketAddress).port), 5000)
+                local.soTimeout = 10000
+                local.getOutputStream().write(
+                    "CONNECT api.github.com:443 HTTP/1.1\r\nHost: api.github.com:443\r\n\r\n".toByteArray())
+                assertEquals(200, relayResponseCode(readTunnelHeader(local.getInputStream())))
+                for (payload in payloads) {
+                    local.getOutputStream().write(payload.toByteArray())
+                    local.getOutputStream().flush()
+                    val echoed = ByteArray(payload.length)
+                    java.io.DataInputStream(local.getInputStream()).readFully(echoed)
+                    assertEquals(payload, String(echoed))
+                }
+            }
+            assertEquals(payloads, served.get(5, TimeUnit.SECONDS))
+        } finally {
+            RelayProxy.shutdown()
+        }
+    }
+
+    @Test fun sharedProxyReportsRelayFailurePerHost() = withServer { server, fingerprint ->
+        val answered = CompletableFuture.runAsync {
+            server.accept().use { peer ->
+                peer.soTimeout = 5000
+                readTunnelHeader(peer.getInputStream())
+                peer.getOutputStream().write("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n".toByteArray())
+                peer.getOutputStream().flush()
+            }
+        }
+        val cfg = RelayConfig.parse("127.0.0.1:${server.localPort}", fingerprint, token)
+        val proxy = RelayProxy.forConfig(cfg)
+        try {
+            val started = proxy.mark()
+            Socket().use { local ->
+                local.connect(InetSocketAddress("127.0.0.1", (proxy.proxy.address() as InetSocketAddress).port), 5000)
+                local.soTimeout = 10000
+                local.getOutputStream().write(
+                    "CONNECT api.github.com:443 HTTP/1.1\r\nHost: api.github.com:443\r\n\r\n".toByteArray())
+                assertEquals(502, relayResponseCode(readTunnelHeader(local.getInputStream())))
+            }
+            assertEquals("加速线路访问令牌无效", proxy.failureSince("api.github.com", started))
+            assertNull(proxy.failureSince("github.com", started))
+            answered.get(5, TimeUnit.SECONDS)
+        } finally {
+            RelayProxy.shutdown()
+        }
+    }
+
+    @Test fun sharedProxyRejectsOtherHostsBeforeDialing() {
+        val proxy = RelayProxy.forConfig(RelayConfig.parse("127.0.0.1:1", pin, token))
+        try {
+            Socket().use { local ->
+                local.connect(InetSocketAddress("127.0.0.1", (proxy.proxy.address() as InetSocketAddress).port), 5000)
+                local.soTimeout = 5000
+                local.getOutputStream().write(
+                    "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n".toByteArray())
+                assertEquals(502, relayResponseCode(readTunnelHeader(local.getInputStream())))
+            }
+        } finally {
+            RelayProxy.shutdown()
+        }
+    }
+
     private fun localSocket(bridge: RelayBridge): Socket = Socket().apply {
         connect(bridge.proxy.address() as InetSocketAddress, 5000)
         soTimeout = 10000

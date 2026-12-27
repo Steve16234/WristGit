@@ -188,8 +188,8 @@ internal class SettingsScreen(
             }
         }
         message(if (source == RelaySource.BUILT_IN && config == null)
-            "此构建未配置内置线路，自定义线路仍可使用。线路失败不会自动切回直连。"
-            else "内置线路无需填写参数，开启即可使用；也可以切换到自己的服务器。线路失败不会自动切回直连。", 12)
+            "此构建未配置内置线路，自定义线路仍可使用。"
+            else "内置线路无需填写参数，开启后优先直连 GitHub，直连失败时自动改走线路，重复请求复用连接。也可以切换到自己的服务器。", 12)
         if (source == RelaySource.CUSTOM && config != null && !prefs.relayPersistent()) message("设备不支持加密保存访问令牌，重启应用后需重新输入。", 12)
     }
 

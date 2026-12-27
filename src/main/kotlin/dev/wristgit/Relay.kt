@@ -31,6 +31,7 @@ internal class RelayConfig private constructor(
     val address: String get() = if (':' in host) "[$host]:$port" else "$host:$port"
     fun sameDestination(other: RelayConfig) =
         host == other.host && port == other.port && fingerprint == other.fingerprint
+    fun matches(other: RelayConfig) = sameDestination(other) && token == other.token
 
     override fun toString() = "RelayConfig($address, pin=$fingerprint, token=redacted)"
 
@@ -95,27 +96,30 @@ internal fun downloadUrlAllowed(url: String): Boolean {
 }
 
 internal data class RelayState(val enabled: Boolean = false, val config: RelayConfig? = null) {
-    fun open(url: URL): RoutedConnection {
+    fun open(url: URL): RoutedConnection = open(url, if (enabled) Route.RELAY else Route.DIRECT)
+
+    fun open(url: URL, route: Route): RoutedConnection {
         require(url.protocol == "https" && relayHostAllowed(url.host) && url.port in setOf(-1, 443))
-        if (!enabled) return RoutedConnection(url.openConnection() as HttpURLConnection)
+        if (route == Route.DIRECT) return RoutedConnection(url.openConnection() as HttpURLConnection)
         val selected = config ?: throw IOException("加速线路配置不完整，请检查设置")
-        val bridge = RelayBridge(selected, url.host)
-        return try {
-            RoutedConnection(url.openConnection(bridge.proxy) as HttpURLConnection, bridge)
-        } catch (e: Exception) {
-            bridge.close()
-            throw e
-        }
+        val proxy = RelayProxy.forConfig(selected)
+        val startedAt = proxy.mark()
+        val connection = url.openConnection(proxy.proxy) as HttpURLConnection
+        return RoutedConnection(connection) { proxy.failureSince(url.host, startedAt) }
     }
 }
 
 internal class RoutedConnection(
     val connection: HttpURLConnection,
-    private val bridge: RelayBridge? = null
+    private val failure: (() -> String?)? = null
 ) : Closeable {
-    val relayFailure get() = bridge?.failure
+    val relayFailure get() = failure?.invoke()
+
+    /** Leave the fully read connection in the HTTP client pool so the tunnel is reused. */
+    fun release() = Unit
+
     override fun close() {
-        try { connection.disconnect() } finally { bridge?.close() }
+        runCatching { connection.disconnect() }
     }
 }
 
@@ -157,6 +161,46 @@ private fun pinnedTrust(config: RelayConfig) = object : X509TrustManager {
     }
 }
 
+private const val RELAY_CONNECT_TIMEOUT = 9000
+private const val RELAY_HANDSHAKE_TIMEOUT = 12000
+private const val TUNNEL_IDLE_TIMEOUT = 30000
+
+/** Opens a pinned-TLS tunnel to the relay for [host]; the caller closes the returned socket. */
+private fun openRelayTunnel(config: RelayConfig, host: String, track: (Socket) -> Unit = {}): SSLSocket {
+    val raw = Socket()
+    try {
+        track(raw)
+        raw.connect(InetSocketAddress(config.host, config.port), RELAY_CONNECT_TIMEOUT)
+        raw.soTimeout = RELAY_HANDSHAKE_TIMEOUT
+        val ssl = SSLContext.getInstance("TLS").apply {
+            init(null, arrayOf(pinnedTrust(config)), SecureRandom())
+        }.socketFactory.createSocket(raw, config.host, config.port, true) as SSLSocket
+        track(ssl)
+        ssl.enabledProtocols = ssl.supportedProtocols.filter { it == "TLSv1.2" || it == "TLSv1.3" }.toTypedArray()
+        ssl.startHandshake()
+        val request = "CONNECT $host:443 HTTP/1.1\r\nHost: $host:443\r\n" +
+            "Proxy-Authorization: Bearer ${config.token}\r\n\r\n"
+        ssl.getOutputStream().apply { write(request.toByteArray(Charsets.US_ASCII)); flush() }
+        when (relayResponseCode(readTunnelHeader(ssl.getInputStream()))) {
+            200 -> return ssl
+            407 -> throw IOException("加速线路访问令牌无效")
+            403 -> throw IOException(if (isLogHost(host) || isContentHost(host)) "线路不支持该地址，请更新加速服务端"
+                else "加速线路拒绝该 GitHub 请求")
+            else -> throw IOException("加速线路未建立 GitHub 连接")
+        }
+    } catch (e: Exception) {
+        runCatching { raw.close() }
+        throw e
+    }
+}
+
+private fun relayFailureMessage(e: Exception): String = when (e) {
+    is javax.net.ssl.SSLException -> "加速线路 TLS 校验失败，请检查证书指纹"
+    is java.net.SocketTimeoutException -> "加速线路连接超时"
+    else -> e.message?.takeIf { it.startsWith("加速线路") }
+        ?: "无法连接加速线路，请检查地址、端口和服务状态"
+}
+
 /**
  * A one-request, loopback-only CONNECT bridge. The outbound proxy handshake is protected
  * by pinned TLS. Once connected, Android performs its own ordinary TLS handshake directly
@@ -190,36 +234,15 @@ internal class RelayBridge(private val config: RelayConfig, private val host: St
             local.soTimeout = 15000
             val header = readTunnelHeader(local.getInputStream())
             if (!validConnect(header, host)) throw IOException("线路仅允许 GitHub HTTPS 请求")
-
-            val raw = Socket()
-            remote = raw
-            if (closed.get()) { raw.close(); return }
-            raw.connect(InetSocketAddress(config.host, config.port), 9000)
-            raw.soTimeout = 12000
-            val ssl = SSLContext.getInstance("TLS").apply {
-                init(null, arrayOf(pinnedTrust(config)), SecureRandom())
-            }.socketFactory.createSocket(raw, config.host, config.port, true) as SSLSocket
-            remote = ssl
+            val ssl = openRelayTunnel(config, host) { remote = it }
             if (closed.get()) { ssl.close(); return }
-            ssl.enabledProtocols = ssl.supportedProtocols.filter { it == "TLSv1.2" || it == "TLSv1.3" }.toTypedArray()
-            ssl.startHandshake()
-            val proxyRequest = "CONNECT $host:443 HTTP/1.1\r\nHost: $host:443\r\n" +
-                "Proxy-Authorization: Bearer ${config.token}\r\n\r\n"
-            ssl.getOutputStream().apply { write(proxyRequest.toByteArray(Charsets.US_ASCII)); flush() }
-            when (relayResponseCode(readTunnelHeader(ssl.getInputStream()))) {
-                200 -> Unit
-                407 -> throw IOException("加速线路访问令牌无效")
-                403 -> throw IOException(if (isLogHost(host) || isContentHost(host)) "线路不支持该地址，请更新加速服务端"
-                    else "加速线路拒绝该 GitHub 请求")
-                else -> throw IOException("加速线路未建立 GitHub 连接")
-            }
             local.getOutputStream().apply {
                 write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray(Charsets.US_ASCII))
                 flush()
             }
             established = true
             local.soTimeout = 0
-            ssl.soTimeout = 30000
+            ssl.soTimeout = TUNNEL_IDLE_TIMEOUT
             Thread({
                 try { pipe(local.getInputStream(), ssl.getOutputStream()) } catch (_: IOException) { }
                 finally { close() }
@@ -227,12 +250,7 @@ internal class RelayBridge(private val config: RelayConfig, private val host: St
             pipe(ssl.getInputStream(), local.getOutputStream())
         } catch (e: Exception) {
             if (!established && !closed.get()) {
-                failure = when (e) {
-                    is javax.net.ssl.SSLException -> "加速线路 TLS 校验失败，请检查证书指纹"
-                    is java.net.SocketTimeoutException -> "加速线路连接超时"
-                    else -> if (e.message?.startsWith("加速线路") == true) e.message
-                        else "无法连接加速线路，请检查地址、端口和服务状态"
-                }
+                failure = relayFailureMessage(e)
                 runCatching {
                     client?.getOutputStream()?.apply {
                         write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".toByteArray(Charsets.US_ASCII))
@@ -260,5 +278,134 @@ internal class RelayBridge(private val config: RelayConfig, private val host: St
         runCatching { listener.close() }
         runCatching { client?.close() }
         runCatching { remote?.close() }
+    }
+}
+
+/**
+ * Loopback HTTP CONNECT proxy shared by every request. Each accepted local connection gets
+ * its own pinned-TLS relay tunnel; because the HTTP client keeps successful connections alive,
+ * later requests to the same host reuse that tunnel and GitHub's TLS session instead of
+ * repeating three handshakes. Tunnels are never shared between independent local connections.
+ */
+internal class RelayProxy private constructor(private val config: RelayConfig) : Closeable {
+    private class Failure(val at: Long, val message: String)
+
+    private val listener = ServerSocket().apply { bind(InetSocketAddress("127.0.0.1", 0), 50) }
+    private val closed = AtomicBoolean(false)
+    private val active = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Socket, Boolean>())
+    private val failures = java.util.concurrent.ConcurrentHashMap<String, Failure>()
+
+    val proxy: Proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", listener.localPort))
+
+    init {
+        Thread({ acceptLoop() }, "wristgit-relay-proxy").apply { isDaemon = true }.start()
+    }
+
+    private fun now() = System.nanoTime() / 1_000_000L
+
+    /** Marks the start of a request so failures from earlier attempts are not attributed to it. */
+    fun mark(): Long = now()
+
+    fun failureSince(host: String, startedAt: Long): String? {
+        val failure = failures[host] ?: return null
+        return if (failure.at >= startedAt) failure.message else null
+    }
+
+    private fun acceptLoop() {
+        while (!closed.get()) {
+            val local = try { listener.accept() } catch (_: IOException) { return }
+            if (closed.get()) { runCatching { local.close() }; return }
+            Thread({ serve(local) }, "wristgit-relay-tunnel").apply { isDaemon = true }.start()
+        }
+    }
+
+    private fun serve(local: Socket) {
+        active += local
+        var upstream: SSLSocket? = null
+        var tracked: Socket? = null
+        var established = false
+        var host = ""
+        try {
+            local.soTimeout = 15000
+            val header = readTunnelHeader(local.getInputStream())
+            val firstLine = header.lineSequence().firstOrNull()?.trimEnd('\r').orEmpty()
+            host = firstLine.split(' ').getOrNull(1)?.substringBefore(':').orEmpty()
+            if (!validConnect(header, host)) throw IOException("线路仅允许 GitHub HTTPS 请求")
+            val ssl = openRelayTunnel(config, host) { socket ->
+                tracked?.let { active -= it }
+                active += socket
+                tracked = socket
+            }
+            upstream = ssl
+            if (closed.get()) return
+            local.getOutputStream().apply {
+                write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                flush()
+            }
+            established = true
+            local.soTimeout = 0
+            ssl.soTimeout = TUNNEL_IDLE_TIMEOUT
+            Thread({
+                try { pipe(local.getInputStream(), ssl.getOutputStream()) } catch (_: IOException) { }
+                finally { closeQuietly(local, ssl) }
+            }, "wristgit-relay-upload").apply { isDaemon = true }.start()
+            try { pipe(ssl.getInputStream(), local.getOutputStream()) } catch (_: IOException) { }
+        } catch (e: Exception) {
+            if (!established) {
+                if (host.isNotEmpty()) failures[host] = Failure(now(), relayFailureMessage(e))
+                runCatching {
+                    local.getOutputStream().apply {
+                        write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                        flush()
+                    }
+                }
+            }
+        } finally {
+            closeQuietly(local, upstream)
+            active -= local
+            tracked?.let { active -= it }
+            upstream?.let { active -= it }
+        }
+    }
+
+    private fun pipe(input: InputStream, output: OutputStream) {
+        val buffer = ByteArray(8192)
+        while (!closed.get()) {
+            val count = input.read(buffer)
+            if (count < 0) return
+            output.write(buffer, 0, count)
+            output.flush()
+        }
+    }
+
+    private fun closeQuietly(vararg sockets: Socket?) {
+        for (socket in sockets) runCatching { socket?.close() }
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        runCatching { listener.close() }
+        for (socket in active.toList()) runCatching { socket.close() }
+        active.clear()
+    }
+
+    companion object {
+        @Volatile private var current: RelayProxy? = null
+
+        fun forConfig(config: RelayConfig): RelayProxy {
+            current?.let { if (it.config.matches(config)) return it }
+            synchronized(this) {
+                current?.let { if (it.config.matches(config)) return it }
+                current?.close()
+                return RelayProxy(config).also { current = it }
+            }
+        }
+
+        fun shutdown() {
+            synchronized(this) {
+                current?.close()
+                current = null
+            }
+        }
     }
 }

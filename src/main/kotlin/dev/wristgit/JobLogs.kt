@@ -19,6 +19,9 @@ internal fun trustedLogUrl(location: String): Boolean = runCatching {
 
 internal data class JobLog(val text: String, val clipped: Boolean)
 
+/** GitHub answered but refused or could not serve the log; do not retry on another route. */
+private class LogRejected(message: String) : IOException(message)
+
 private val ansi = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
 private val timePrefix = Regex("(?m)^\\d{4}-\\d\\d-\\d\\dT(\\d\\d:\\d\\d:\\d\\d)(?:\\.\\d+)?Z ")
 
@@ -31,7 +34,7 @@ internal fun readLog(input: InputStream, capacity: Int = 128 * 1024): JobLog {
         val count = input.read(bytes, offset, capacity - offset)
         if (count < 0) break
         total += count
-        if (total > 12 * 1024 * 1024) throw IOException("日志超过 12 MB，请分步骤查看")
+        if (total > 12 * 1024 * 1024) throw LogRejected("日志超过 12 MB，请分步骤查看")
     }
     val start = total % capacity
     val clipped = total > capacity
@@ -42,8 +45,24 @@ internal fun readLog(input: InputStream, capacity: Int = 128 * 1024): JobLog {
     return JobLog(text, clipped)
 }
 
-internal fun fetchJobLog(route: RelayState, path: String, token: String): JobLog =
-    requestJobLog(path, token, route::open)
+internal fun fetchJobLog(route: RelayState, path: String, token: String): JobLog {
+    if (!route.enabled || route.config == null) return requestJobLog(path, token, route::open)
+    var failure: IOException? = null
+    for (candidate in GitHub.routePlan("api.github.com", retryable = true)) {
+        try {
+            val log = requestJobLog(path, token) { url -> route.open(url, candidate) }
+            GitHub.recordRoute("api.github.com", candidate, true)
+            return log
+        } catch (e: LogRejected) {
+            GitHub.recordRoute("api.github.com", candidate, true)
+            throw e
+        } catch (e: IOException) {
+            GitHub.recordRoute("api.github.com", candidate, false)
+            failure = e
+        }
+    }
+    throw failure ?: IOException("暂时无法读取日志，请稍后重试")
+}
 
 internal fun requestJobLog(path: String, token: String, open: (URL) -> RoutedConnection): JobLog {
     val location = open(URL("https://api.github.com$path")).use { handle ->
@@ -57,14 +76,14 @@ internal fun requestJobLog(path: String, token: String, open: (URL) -> RoutedCon
             if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer $token")
             when (responseCode) {
                 200 -> return inputStream.use { readLog(it) }
-                302 -> getHeaderField("Location") ?: throw IOException("未收到日志地址")
-                401, 403 -> throw IOException("请登录并检查 Actions 读取权限")
-                404, 410 -> throw IOException("日志尚未生成、已过期或无权访问")
-                else -> throw IOException("暂时无法读取日志，请稍后重试")
+                302 -> getHeaderField("Location") ?: throw LogRejected("未收到日志地址")
+                401, 403 -> throw LogRejected("请登录并检查 Actions 读取权限")
+                404, 410 -> throw LogRejected("日志尚未生成、已过期或无权访问")
+                else -> throw LogRejected("暂时无法读取日志，请稍后重试")
             }
         }
     }
-    if (!trustedLogUrl(location)) throw IOException("无法验证日志下载地址")
+    if (!trustedLogUrl(location)) throw LogRejected("无法验证日志下载地址")
     // Signed storage links are short lived. Do not forward the GitHub token or follow further redirects.
     val handle = try {
         open(URL(location))
@@ -80,10 +99,11 @@ internal fun requestJobLog(path: String, token: String, open: (URL) -> RoutedCon
             download.readTimeout = 15000
             if (download.responseCode != 200) throw IOException("临时链接不可用")
             download.inputStream.use { stream -> readLog(stream) }
+        } catch (error: LogRejected) {
+            throw error
         } catch (error: IOException) {
             // Never display the signed storage URL embedded in transport exceptions.
-            throw IOException(handle.relayFailure ?: if (error.message?.startsWith("日志超过") == true)
-                "日志超过 12 MB，请分步骤查看" else "日志下载失败，请刷新重试")
+            throw IOException(handle.relayFailure ?: "日志下载失败，请刷新重试")
         }
     }
 }

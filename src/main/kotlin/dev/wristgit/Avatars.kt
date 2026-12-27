@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.URI
 import java.net.URL
 import java.util.concurrent.Executor
@@ -60,31 +61,47 @@ internal object Avatars {
     }
 
     private fun fetch(url: String): Bitmap? {
-        val handle = GitHub.open(URL(url))
-        try {
-            val connection = handle.connection
-            connection.connectTimeout = 9000
-            connection.readTimeout = 12000
-            connection.useCaches = false
-            connection.instanceFollowRedirects = false
-            connection.setRequestProperty("User-Agent", "WristGit/0.6.4")
-            connection.setRequestProperty("Accept", "image/*")
-            if (connection.responseCode != 200) return null
-            if (!connection.contentType.orEmpty().startsWith("image/")) return null
-            val bytes = connection.inputStream.use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    output.write(buffer, 0, count)
-                    if (output.size() > AVATAR_MAX_BYTES) return null
-                }
-                output.toByteArray()
+        val target = URL(url)
+        for (route in GitHub.routePlan(target.host, retryable = true)) {
+            val handle = try {
+                GitHub.open(target, route)
+            } catch (_: IOException) {
+                GitHub.recordRoute(target.host, route, false)
+                continue
             }
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        } finally {
-            handle.close()
+            var released = false
+            try {
+                val connection = handle.connection
+                connection.connectTimeout = if (route == Route.DIRECT && GitHub.accelerationEnabled) 4000 else 9000
+                connection.readTimeout = 12000
+                connection.useCaches = false
+                connection.instanceFollowRedirects = false
+                connection.setRequestProperty("User-Agent", "WristGit/0.6.4")
+                connection.setRequestProperty("Accept", "image/*")
+                if (connection.responseCode != 200) { GitHub.recordRoute(target.host, route, true); return null }
+                if (!connection.contentType.orEmpty().startsWith("image/")) { GitHub.recordRoute(target.host, route, true); return null }
+                val bytes = connection.inputStream.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        if (output.size() > AVATAR_MAX_BYTES) return null
+                    }
+                    output.toByteArray()
+                }
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                GitHub.recordRoute(target.host, route, true)
+                handle.release()
+                released = true
+                return bitmap
+            } catch (_: IOException) {
+                GitHub.recordRoute(target.host, route, false)
+            } finally {
+                if (!released) runCatching { handle.close() }
+            }
         }
+        return null
     }
 }

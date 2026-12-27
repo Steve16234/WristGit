@@ -54,53 +54,72 @@ internal class DownloadResponse(
 /**
  * Opens [url] for a download, following up to five redirects. Every hop must be an
  * allowed GitHub host; the token is sent only to api.github.com on the first request
- * and is dropped after a redirect. The caller checks the final status code.
+ * and is dropped after a redirect. When acceleration is enabled each hop prefers a
+ * direct connection and falls back to the relay on transport failure. The caller
+ * checks the final status code.
  */
 internal fun openDownload(url: String, token: String): DownloadResponse {
     var current = url
     var bearer = token
     for (hop in 0..5) {
         if (!downloadUrlAllowed(current)) throw IOException("下载地址不受支持")
-        val handle = GitHub.open(URL(current))
+        val (handle, code) = openDownloadHop(current, bearer)
+        if (code in setOf(301, 302, 303, 307, 308)) {
+            val next: String
+            try {
+                val location = handle.connection.getHeaderField("Location") ?: throw IOException("下载地址无效")
+                next = try { URL(URL(current), location).toString() } catch (_: Exception) {
+                    throw IOException("下载地址无效")
+                }
+                if (hop == 5) throw IOException("重定向次数过多")
+                if (!downloadUrlAllowed(next)) throw IOException("下载地址不受支持")
+            } finally {
+                handle.close()
+            }
+            current = next
+            bearer = ""
+            continue
+        }
+        return DownloadResponse(handle.connection, handle)
+    }
+    throw IOException("重定向次数过多")
+}
+
+private fun openDownloadHop(url: String, bearer: String): Pair<RoutedConnection, Int> {
+    val target = URL(url)
+    var failure: IOException? = null
+    for (route in GitHub.routePlan(target.host, retryable = true)) {
+        val handle = try {
+            GitHub.open(target, route)
+        } catch (e: IOException) {
+            GitHub.recordRoute(target.host, route, false)
+            failure = e
+            continue
+        }
         try {
             val connection = handle.connection
-            connection.connectTimeout = 9000
+            connection.connectTimeout = if (route == Route.DIRECT && GitHub.accelerationEnabled) 4000 else 9000
             connection.readTimeout = 20000
             connection.useCaches = false
             connection.instanceFollowRedirects = false
-        connection.setRequestProperty("User-Agent", "WristGit/0.6.4")
-            if (URL(current).host == "api.github.com" && bearer.isNotEmpty()) {
+            connection.setRequestProperty("User-Agent", "WristGit/0.6.4")
+            if (target.host == "api.github.com" && bearer.isNotEmpty()) {
                 connection.setRequestProperty("Authorization", "Bearer $bearer")
                 connection.setRequestProperty("Accept", "application/vnd.github+json")
             } else {
                 connection.setRequestProperty("Accept", "*/*")
             }
-            val code = try {
-                connection.responseCode
-            } catch (e: IOException) {
-                val reason = handle.relayFailure
-                if (reason != null) throw IOException(reason, e)
-                throw e
-            }
-            if (code in setOf(301, 302, 303, 307, 308)) {
-                val location = connection.getHeaderField("Location") ?: throw IOException("下载地址无效")
-                val next = try { URL(URL(current), location).toString() } catch (_: Exception) {
-                    throw IOException("下载地址无效")
-                }
-                if (hop == 5) throw IOException("重定向次数过多")
-                if (!downloadUrlAllowed(next)) throw IOException("下载地址不受支持")
-                current = next
-                bearer = ""
-                handle.close()
-                continue
-            }
-            return DownloadResponse(connection, handle)
-        } catch (e: Exception) {
+            val code = connection.responseCode
+            GitHub.recordRoute(target.host, route, true)
+            return handle to code
+        } catch (e: IOException) {
+            val reason = handle.relayFailure
             handle.close()
-            throw e
+            GitHub.recordRoute(target.host, route, false)
+            failure = if (reason != null) IOException(reason, e) else e
         }
     }
-    throw IOException("重定向次数过多")
+    throw failure ?: IOException("下载失败，请稍后重试")
 }
 
 /**
@@ -135,7 +154,7 @@ internal class RelayDownloader(private val activity: Activity) {
     }
 
     fun recent(): List<Pair<String, String>> = synchronized(tasks) {
-        val route = if (GitHub.accelerationEnabled) "经加速线路" else "应用内下载"
+        val route = if (GitHub.accelerationEnabled) "加速模式" else "应用内下载"
         tasks.take(30).map { task ->
             val label = when {
                 task.error != null -> "$route · 下载失败：${task.error}"
