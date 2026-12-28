@@ -832,6 +832,8 @@
     <string name="time_utc8">"%1$s UTC+8"</string>
     <string name="gist_label_id">"Gist · %1$s"</string>
     <string name="tag_fork">Fork</string>
+    <string name="repo_fork_from">"Fork 自 %1$s"</string>
+    <string name="repo_upstream">"前往"</string>
     <string name="confirm_title">"%1$s？"</string>
     <string name="list_separator">、</string>
     <string name="more_suffix">"%1$s …"</string>

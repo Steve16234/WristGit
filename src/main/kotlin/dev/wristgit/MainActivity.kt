@@ -225,7 +225,8 @@ class MainActivity : Activity() {
                 val id = version
                 target.inlineReadme(this, RepositoryApi(name, session.token), pool, { version == id },
                     openFile = { source -> browse { readme(source) } },
-                    relogin = { relogin(target) })
+                    relogin = { relogin(target) },
+                    openRepo = { upstream -> this@MainActivity.open(upstream) })
             } else if (repositoryList && path != null && status != null) {
                 val id = version
                 DiscoveryFeed(target, path, prefs[Options.limit], session.token, pool,

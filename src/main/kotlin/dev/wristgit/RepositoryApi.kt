@@ -100,8 +100,23 @@ internal fun contentsPath(repo: String, path: String, ref: String?): String {
     return "/repos/$repo/contents$suffix" + (ref?.let { "?ref=" + it.formEncoded() } ?: "")
 }
 
+private val repoNamePart = Regex("^[A-Za-z0-9_.-]+$")
+
+/** Upstream repository of a fork: GitHub's parent, falling back to source when parent is absent. */
+internal fun parseUpstream(json: JSONObject): String? {
+    if (!json.optBoolean("fork")) return null
+    val upstream = json.optJSONObject("parent")?.optString("full_name").orEmpty().ifBlank {
+        json.optJSONObject("source")?.optString("full_name").orEmpty()
+    }.trim()
+    val parts = upstream.split('/')
+    if (parts.size != 2 || parts.any { it == "." || it == ".." || !repoNamePart.matches(it) }) return null
+    return upstream
+}
+
 internal class RepositoryApi(val repo: String, val token: String) {
     fun readme() = parseSource(GitHub.get("/repos/$repo/readme", token))
+
+    fun info() = GitHub.get("/repos/$repo", token)
 
     fun directory(path: String, ref: String?) = parseDirectory(GitHub.list(contentsPath(repo, path, ref), token))
 

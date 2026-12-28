@@ -20,47 +20,61 @@ internal fun TerminalPage.inlineReadme(
     pool: Executor,
     active: () -> Boolean,
     openFile: ((SourceFile) -> Unit)? = null,
-    relogin: (() -> Unit)? = null
+    relogin: (() -> Unit)? = null,
+    openRepo: ((String) -> Unit)? = null
 ) {
-    val status = loading(str(R.string.s_0281))
     val accent = Preferences(activity)[Options.palette].light
-    pool.execute {
-        val result = runCatching { api.readme() }
-        val file = result.getOrNull()
-        val preview = file?.readmePreview()
-        val base = file?.entry?.url?.takeIf { Download("README", it).valid() }
-        val rendered = if (preview != null && file?.markdown == true) runCatching {
-            val renderer = markdownRenderer(activity, base, accent)
-            renderer to renderer.toMarkdown(markdownHtmlImages(preview))
-        }.getOrNull() else null
-        activity.runOnUiThread {
-            if (activity.isFinishing || activity.isDestroyed || !active()) return@runOnUiThread
-            removeStatus(status)
-            when {
-                result.exceptionOrNull() is GitHub.NotFound -> message(str(R.string.s_0282))
-                file == null -> {
-                    val error = result.exceptionOrNull()
-                    if (error is GitHub.Unauthorized && relogin != null) {
-                        card(str(R.string.s_0109), str(R.string.s_0110)) { relogin() }
-                    } else {
-                        lateinit var retry: View
-                        retry = button(str(R.string.s_0111, (userMessage(error ?: IllegalStateException())))) {
-                            removeStatus(retry)
-                            inlineReadme(activity, api, pool, active, openFile, relogin)
-                        }
+    var forkShown = false
+    fun load() {
+        val status = loading(str(R.string.s_0281))
+        pool.execute {
+            val result = runCatching { api.readme() }
+            // Only the repository overview passes openRepo, so other README views make no extra request.
+            val upstream = openRepo?.let { runCatching { parseUpstream(api.info()) }.getOrNull() }
+                ?.takeIf { it != api.repo }
+            val file = result.getOrNull()
+            val preview = file?.readmePreview()
+            val base = file?.entry?.url?.takeIf { Download("README", it).valid() }
+            val rendered = if (preview != null && file?.markdown == true) runCatching {
+                val renderer = markdownRenderer(activity, base, accent)
+                renderer to renderer.toMarkdown(markdownHtmlImages(preview))
+            }.getOrNull() else null
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed || !active()) return@runOnUiThread
+                removeStatus(status)
+                if (upstream != null && openRepo != null && !forkShown) {
+                    forkShown = true
+                    banner(str(R.string.repo_fork_from, upstream), str(R.string.repo_upstream)) {
+                        openRepo(upstream)
                     }
                 }
-                else -> {
-                    if (preview == null) message(if (file.text == null) str(R.string.s_0283) else str(R.string.s_0284))
-                    else {
-                        val view = document(false)
-                        if (rendered == null) view.text = preview
-                        else rendered.first.setParsedMarkdown(view, rendered.second)
-                        if (file.text.orEmpty().length > preview.length) message(str(R.string.s_0285))
+                when {
+                    result.exceptionOrNull() is GitHub.NotFound -> message(str(R.string.s_0282))
+                    file == null -> {
+                        val error = result.exceptionOrNull()
+                        if (error is GitHub.Unauthorized && relogin != null) {
+                            card(str(R.string.s_0109), str(R.string.s_0110)) { relogin() }
+                        } else {
+                            lateinit var retry: View
+                            retry = button(str(R.string.s_0111, (userMessage(error ?: IllegalStateException())))) {
+                                removeStatus(retry)
+                                load()
+                            }
+                        }
                     }
-                    if (openFile != null) button(str(R.string.s_0286)) { openFile(file) }
+                    else -> {
+                        if (preview == null) message(if (file.text == null) str(R.string.s_0283) else str(R.string.s_0284))
+                        else {
+                            val view = document(false)
+                            if (rendered == null) view.text = preview
+                            else rendered.first.setParsedMarkdown(view, rendered.second)
+                            if (file.text.orEmpty().length > preview.length) message(str(R.string.s_0285))
+                        }
+                        if (openFile != null) button(str(R.string.s_0286)) { openFile(file) }
+                    }
                 }
             }
         }
     }
+    load()
 }

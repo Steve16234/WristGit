@@ -17,6 +17,17 @@ class RepositoryTest {
         assertThrows(IllegalArgumentException::class.java) { contentsPath("a/b", "../x", null) }
     }
 
+    @Test fun upstreamOnlyForValidForks() {
+        assertEquals("up/stream", parseUpstream(JSONObject("""{"fork":true,"parent":{"full_name":"up/stream"}}""")))
+        assertNull(parseUpstream(JSONObject("""{"fork":false,"parent":{"full_name":"up/stream"}}""")))
+        assertNull(parseUpstream(JSONObject("""{"fork":true}""")))
+        assertEquals("up/stream", parseUpstream(JSONObject("""{"fork":true,"parent":{"full_name":""},
+            "source":{"full_name":"up/stream"}}""")))
+        assertNull(parseUpstream(JSONObject("""{"fork":true,"parent":{"full_name":"../evil"}}""")))
+        assertNull(parseUpstream(JSONObject("""{"fork":true,"parent":{"full_name":"onlyowner"}}""")))
+        assertNull(parseUpstream(JSONObject("""{"fork":true,"parent":{"full_name":"a/b c"}}""")))
+    }
+
     @Test fun foldersBeforeFilesAndNullUrls() {
         val items = parseDirectory(JSONArray("""[
             {"name":"a","path":"a","type":"file","size":5},

@@ -360,7 +360,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     }
 
     /** A top-of-page notice that stays until the body is rebuilt. */
-    fun banner(value: String, action: (() -> Unit)? = null): View {
+    fun banner(value: String, label: String = str(R.string.s_0121), action: (() -> Unit)? = null): View {
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -370,7 +370,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         }
         row.addView(text(value, 12, primaryTextColor).apply { setPadding(0, 0, dp(6), 0) },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        if (action != null) row.addView(text(str(R.string.s_0121), 12, light, true))
+        if (action != null) row.addView(text(label, 12, light, true))
         rows.addView(row, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(5)
         })
