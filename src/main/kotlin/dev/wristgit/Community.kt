@@ -49,6 +49,7 @@ internal class Community(
 
     fun confirm(page: TerminalPage, action: String, target: String,
                         request: () -> String, onUnconfirmed: (() -> Unit)? = null,
+                        success: String? = null,
                         done: (String) -> Unit) {
         if (!signedIn) return
         if (writing) {
@@ -89,7 +90,7 @@ internal class Community(
                     }
                     result.fold({ response ->
                         if (dialog.isShowing) dialog.dismiss()
-                        toast(str(R.string.s_0116, action))
+                        toast(success ?: str(R.string.s_0116, action))
                         if (browser.contains(page)) done(response)
                     }) { error ->
                         dialog.setCancelable(true)
@@ -263,7 +264,7 @@ internal class Community(
                     val commit = item.optJSONObject("commit") ?: return@listing
                     val author = commit.optJSONObject("author")
                     list.card(commit.optString("message"), author?.optString("name").orEmpty(),
-                        sha.take(7) + " · " + beijingDate(author?.optString("date").orEmpty())) {
+                        sha.take(7) + " · " + beijingStamp(author?.optString("date").orEmpty())) {
                         files("$path/commits/$sha", "files", paged = false)
                     }
                 }
@@ -548,16 +549,21 @@ internal class Community(
     }
 
 
-    fun createPull(name: String) = browser.open(str(R.string.s_0217)) { page ->
+    fun createPull(name: String, source: String? = null, headBranch: String? = null) = browser.open(
+        str(if (source == null) R.string.s_0217 else R.string.fork_open_pr)
+    ) { page ->
         val root = repositoryPath(name)
         read(page, {
             val info = GitHub.get(root, token)
             if (publicName(info) != name) throw IOException(str(R.string.s_0218))
             info.getString("default_branch")
         }) { default ->
-            page.section(name)
+            page.section(if (source == null) name else "$source → $name")
             val title = page.field(str(R.string.s_0219))
             val head = page.field(str(R.string.s_0220))
+            if (source != null) {
+                runCatching { forkHead(source, headBranch.orEmpty()) }.getOrNull()?.let { head.setText(it) }
+            }
             page.section(str(R.string.s_0221))
             val base = page.field(str(R.string.s_0222)).apply { setText(default) }
             val body = page.markdownField(browser, str(R.string.s_0223), title = str(R.string.s_0224))
@@ -575,6 +581,39 @@ internal class Community(
                     val number = runCatching { JSONObject(response).getInt("number") }.getOrNull()
                     page.message(str(R.string.s_0226))
                     if (number != null) page.button(str(R.string.s_0227, number)) { thread(name, number, true) }
+                }
+            }
+        }
+    }
+
+    fun syncFork(name: String, branch: String) {
+        val payload = try {
+            forkSyncPayload(branch)
+        } catch (error: IllegalArgumentException) {
+            toast(error.message.orEmpty())
+            return
+        }
+        val path = try {
+            repositoryPath(name) + "/merge-upstream"
+        } catch (error: IllegalArgumentException) {
+            toast(error.message.orEmpty())
+            return
+        }
+        browser.open(str(R.string.fork_sync)) { page ->
+            page.section(name)
+            page.message(str(R.string.fork_sync_desc, branch))
+            page.button(str(R.string.fork_sync), primary = true) {
+                confirm(page, str(R.string.fork_sync), "$name\n$branch", {
+                    try {
+                        GitHub.change(path, token, "POST", payload)
+                    } catch (error: ChangeFailure) {
+                        throw forkSyncFailure(error)
+                    }
+                }, success = str(R.string.fork_synced)) {
+                    page.resetBody()
+                    page.section(name)
+                    page.message(str(R.string.fork_synced), highlight = true)
+                    page.button(str(R.string.action_back)) { browser.back() }
                 }
             }
         }

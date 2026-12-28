@@ -22,7 +22,9 @@ internal fun TerminalPage.inlineReadme(
     active: () -> Boolean,
     openFile: ((SourceFile) -> Unit)? = null,
     relogin: (() -> Unit)? = null,
-    openRepo: ((String) -> Unit)? = null
+    openRepo: ((String) -> Unit)? = null,
+    syncFork: ((String) -> Unit)? = null,
+    openForkPull: ((String, String) -> Unit)? = null
 ) {
     val accent = Preferences(activity)[Options.palette].light
     var forkShown = false
@@ -31,8 +33,8 @@ internal fun TerminalPage.inlineReadme(
         pool.execute {
             val result = runCatching { api.readme() }
             // Only the repository overview passes openRepo, so only it checks for an upstream.
-            val upstream = openRepo?.let { runCatching { parseUpstream(api.info()) }.getOrNull() }
-                ?.takeIf { it != api.repo }
+            val info = openRepo?.let { runCatching { api.info() }.getOrNull() }
+            val fork = info?.let { parseFork(it, api.repo) }
             val languages = if (result.isSuccess) {
                 runCatching { languageShares(api.languages()) }.getOrNull().orEmpty()
             } else emptyList()
@@ -46,10 +48,17 @@ internal fun TerminalPage.inlineReadme(
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed || !active()) return@runOnUiThread
                 removeStatus(status)
-                if (upstream != null && openRepo != null && !forkShown) {
+                if (fork != null && openRepo != null && !forkShown) {
                     forkShown = true
-                    banner(str(R.string.repo_fork_from, upstream), str(R.string.repo_upstream)) {
-                        openRepo(upstream)
+                    val sync = syncFork
+                    val pull = openForkPull
+                    if (fork.canPush && fork.branch.isNotEmpty() && sync != null && pull != null) {
+                        topActions(str(R.string.fork_sync), str(R.string.fork_open_pr),
+                            primary = { sync(fork.branch) },
+                            secondary = { pull(fork.upstream, fork.branch) })
+                    }
+                    banner(str(R.string.repo_fork_from, fork.upstream), str(R.string.repo_upstream)) {
+                        openRepo(fork.upstream)
                     }
                 }
                 when {

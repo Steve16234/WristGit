@@ -834,6 +834,13 @@
     <string name="tag_fork">Fork</string>
     <string name="repo_fork_from">"Fork 自 %1$s"</string>
     <string name="repo_upstream">"前往"</string>
+    <string name="fork_sync">"同步 Fork"</string>
+    <string name="fork_synced">"已同步 Fork"</string>
+    <string name="fork_sync_desc">"将上游最新提交同步到 Fork 分支 %1$s"</string>
+    <string name="fork_sync_conflict">"同步失败：分支存在冲突，请到 GitHub 网页处理"</string>
+    <string name="fork_sync_invalid">"同步失败：分支不存在或无法同步"</string>
+    <string name="fork_open_pr">"向上游开 PR"</string>
+    <string name="action_back">"返回"</string>
     <string name="repo_languages">"语言"</string>
     <string name="repo_languages_other">"其他"</string>
     <string name="confirm_title">"%1$s？"</string>

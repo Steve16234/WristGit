@@ -29,6 +29,20 @@ internal fun issueTarget(url: String, repo: String): Pair<Int, Boolean>? {
     return number to (parts[0] == "pulls")
 }
 
+internal fun forkSyncPayload(branch: String): JSONObject =
+    JSONObject().put("branch", validBranchName(branch))
+
+internal fun forkHead(source: String, branch: String): String {
+    require(validRepo(source)) { str(R.string.s_0287) }
+    return source.substringBefore('/') + ":" + validBranchName(branch)
+}
+
+internal fun forkSyncFailure(error: ChangeFailure): ChangeFailure = when (error.code) {
+    409 -> ChangeFailure(str(R.string.fork_sync_conflict), 409)
+    422 -> ChangeFailure(str(R.string.fork_sync_invalid), 422)
+    else -> error
+}
+
 internal fun pullDraft(title: String, head: String, base: String, body: String): JSONObject {
     require(title.isNotBlank() && head.isNotBlank() && base.isNotBlank()) { str(R.string.s_0234) }
     require(head.trim() != base.trim()) { str(R.string.s_0235) }

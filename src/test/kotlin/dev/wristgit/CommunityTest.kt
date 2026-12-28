@@ -46,6 +46,25 @@ class CommunityTest {
         assertThrows(IllegalArgumentException::class.java) { pullDraft("", "dev", "main", "") }
     }
 
+    @Test fun forkHelpersValidateBranchAndHead() {
+        assertEquals("main", forkSyncPayload("main").getString("branch"))
+        assertThrows(IllegalArgumentException::class.java) { forkSyncPayload("") }
+        assertThrows(IllegalArgumentException::class.java) { forkSyncPayload("../main") }
+        assertEquals("me:main", forkHead("me/fork", "main"))
+        assertEquals("me:feature/x", forkHead("me/fork", "feature/x"))
+        assertThrows(IllegalArgumentException::class.java) { forkHead("me/fork", "") }
+        assertThrows(IllegalArgumentException::class.java) { forkHead("../evil", "main") }
+    }
+
+    @Test fun forkSyncFailuresAreTranslated() {
+        assertEquals(409, forkSyncFailure(ChangeFailure("x", 409)).code)
+        assertTrue(forkSyncFailure(ChangeFailure("x", 409)).message.orEmpty().contains("冲突"))
+        assertEquals(422, forkSyncFailure(ChangeFailure("x", 422)).code)
+        assertTrue(forkSyncFailure(ChangeFailure("x", 422)).message.orEmpty().contains("无法同步"))
+        val other = ChangeFailure("x", 403)
+        assertSame(other, forkSyncFailure(other))
+    }
+
     @Test fun mergeRequiresReviewedCommit() {
         val sha = "a".repeat(40)
         assertEquals(sha, mergePayload(sha, "squash").getString("sha"))

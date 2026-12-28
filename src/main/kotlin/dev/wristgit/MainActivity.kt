@@ -226,7 +226,13 @@ class MainActivity : Activity() {
                 target.inlineReadme(this, RepositoryApi(name, session.token), pool, { version == id },
                     openFile = { source -> browse { readme(source) } },
                     relogin = { relogin(target) },
-                    openRepo = { upstream -> this@MainActivity.open(upstream) })
+                    openRepo = { upstream -> this@MainActivity.open(upstream) },
+                    syncFork = if (session.token.isNotBlank()) { { branch ->
+                        community { syncFork(name, branch) }
+                    } } else null,
+                    openForkPull = if (session.token.isNotBlank()) { { upstream, branch ->
+                        community { createPull(upstream, source = name, headBranch = branch) }
+                    } } else null)
             } else if (repositoryList && path != null && status != null) {
                 val id = version
                 DiscoveryFeed(target, path, prefs[Options.limit], session.token, pool,

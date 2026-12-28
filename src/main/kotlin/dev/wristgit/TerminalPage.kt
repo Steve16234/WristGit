@@ -224,7 +224,8 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         }
     }
 
-    fun actions(first: String, second: String, emphasize: Boolean = true, primary: () -> Unit, secondary: () -> Unit): View {
+    private fun actionsRow(first: String, second: String, emphasize: Boolean, top: Boolean,
+                           primary: () -> Unit, secondary: () -> Unit): View {
         fun item(label: String, main: Boolean, run: () -> Unit) =
             text(label, 13, if (main) ink else if (day) primaryTextColor else light, true).apply {
                 gravity = Gravity.CENTER
@@ -233,9 +234,17 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                 tap(if (main) accent else tone, 24, run)
             }
         val row = pair(item(first, emphasize || !day, primary), item(second, false, secondary))
-        append(row)
+        if (top) rows.addView(row, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        else append(row)
         return row
     }
+
+    fun actions(first: String, second: String, emphasize: Boolean = true, primary: () -> Unit, secondary: () -> Unit): View =
+        actionsRow(first, second, emphasize, false, primary, secondary)
+
+    /** Same two-button row as [actions], inserted above the existing body (under a banner added later). */
+    fun topActions(first: String, second: String, emphasize: Boolean = true, primary: () -> Unit, secondary: () -> Unit): View =
+        actionsRow(first, second, emphasize, true, primary, secondary)
 
     fun shortcuts(group: String, vararg entries: Shortcut) {
         val storage = context.getSharedPreferences("shortcuts", Context.MODE_PRIVATE)

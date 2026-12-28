@@ -113,6 +113,18 @@ internal fun parseUpstream(json: JSONObject): String? {
     return upstream
 }
 
+internal data class ForkInfo(val upstream: String, val branch: String, val canPush: Boolean)
+
+/** Fork metadata for overview actions: validated upstream, default branch and push permission. */
+internal fun parseFork(json: JSONObject, repo: String): ForkInfo? {
+    val upstream = parseUpstream(json)?.takeIf { it != repo } ?: return null
+    val branch = runCatching { validBranchName(json.string("default_branch")) }.getOrNull().orEmpty()
+    val permissions = json.optJSONObject("permissions")
+    val canPush = permissions != null &&
+        (permissions.optBoolean("push") || permissions.optBoolean("maintain") || permissions.optBoolean("admin"))
+    return ForkInfo(upstream, branch, canPush)
+}
+
 internal class RepositoryApi(val repo: String, val token: String) {
     fun readme() = parseSource(GitHub.get("/repos/$repo/readme", token))
 

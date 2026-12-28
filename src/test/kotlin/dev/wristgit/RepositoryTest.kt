@@ -28,6 +28,32 @@ class RepositoryTest {
         assertNull(parseUpstream(JSONObject("""{"fork":true,"parent":{"full_name":"a/b c"}}""")))
     }
 
+    @Test fun forkInfoCarriesUpstreamBranchAndPush() {
+        fun json(push: Boolean = true, branch: String = "main", fork: Boolean = true) = JSONObject()
+            .put("fork", fork)
+            .put("parent", JSONObject().put("full_name", "up/stream"))
+            .put("default_branch", branch)
+            .put("permissions", JSONObject().put("push", push))
+        val info = parseFork(json(), "me/fork")!!
+        assertEquals("up/stream", info.upstream)
+        assertEquals("main", info.branch)
+        assertTrue(info.canPush)
+        assertNull(parseFork(json(), "up/stream"))
+        assertNull(parseFork(json(fork = false), "me/fork"))
+        assertFalse(parseFork(json(push = false), "me/fork")!!.canPush)
+        val maintain = JSONObject().put("fork", true)
+            .put("parent", JSONObject().put("full_name", "up/stream"))
+            .put("default_branch", "../bad")
+            .put("permissions", JSONObject().put("maintain", true))
+        val invalidBranch = parseFork(maintain, "me/fork")!!
+        assertEquals("", invalidBranch.branch)
+        assertTrue(invalidBranch.canPush)
+        val noPermissions = JSONObject().put("fork", true)
+            .put("parent", JSONObject().put("full_name", "up/stream"))
+            .put("default_branch", "main")
+        assertFalse(parseFork(noPermissions, "me/fork")!!.canPush)
+    }
+
     @Test fun foldersBeforeFilesAndNullUrls() {
         val items = parseDirectory(JSONArray("""[
             {"name":"a","path":"a","type":"file","size":5},
