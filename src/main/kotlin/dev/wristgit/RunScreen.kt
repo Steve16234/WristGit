@@ -135,108 +135,44 @@ internal class RunScreen(
         }
     }
 
-    private fun waitingMessage(step: JSONObject?): String = when {
-        step == null -> "任务仍在运行，完成后自动加载完整日志，可先看已完成步骤"
-        step.text("status") in setOf("queued", "waiting", "pending") -> "步骤尚未开始，完成后自动加载日志"
-        else -> "步骤运行中，完成后自动加载日志"
-    }
-
     private fun jobLogs(job: JSONObject, step: JSONObject?) {
         val title = step?.text("name") ?: job.text("name")
         val steps = job.optJSONArray("steps")
-        val target = step ?: job
-        val finished = target.text("status") == "completed"
         browser.open(title) { page ->
-            var load = 0
-            fun alive(id: Int) = id == load && !activity.isFinishing && !activity.isDestroyed && page.parent != null
-
             fun refresh() {
-                val id = ++load
                 page.resetBody()
                 if (steps != null && steps.length() > 0) {
                     if (step == null) page.actions("分步日志", "刷新", false, { jobSteps(job) }, ::refresh)
                     else page.actions("完整日志", "刷新", false, { jobLogs(job, null) }, ::refresh)
                 } else page.button("刷新日志") { refresh() }
-                if (target.text("conclusion") == "skipped") {
+                if ((step ?: job).text("conclusion") == "skipped") {
                     page.message("已跳过，没有日志")
                     return
                 }
-                if (GitHub.accelerationEnabled) page.message("加速模式已开启，日志优先直连", 12)
-                val label = page.message(if (finished) "正在加载日志…" else waitingMessage(step), 12) as android.widget.TextView
-                var clipped = false
-                var pages: List<SourceChunk> = emptyList()
-                var index = 0
-                lateinit var output: android.widget.TextView
-                lateinit var pagerRow: View
-                lateinit var edgeRow: View
-                fun display(next: Int) {
-                    index = next.coerceIn(0, pages.lastIndex)
-                    label.text = "日志 ${index + 1} / ${pages.size}" + if (clipped) " · 仅末尾 128 KB" else ""
-                    output.text = pages[index].value
-                    page.body.scrollTo(0, 0)
-                }
-                // Controls sit above the text, so create them hidden and reveal once paginated.
-                pagerRow = page.actions("上一页", "下一页", false, { display(index - 1) }, { display(index + 1) })
-                pagerRow.visibility = View.GONE
-                edgeRow = page.actions("首页", "末页", false, { display(0) }, { display(pages.lastIndex) })
-                edgeRow.visibility = View.GONE
-                output = page.document(true)
-
-                fun show(log: JobLog) {
-                    clipped = log.clipped
-                    pages = sourceChunks(log.text)
-                    if (pages.isEmpty()) {
-                        label.text = "暂无输出，完成后可刷新"
-                        output.text = ""
-                        return
-                    }
-                    output.visibility = View.VISIBLE
-                    if (pages.size > 1) {
-                        pagerRow.visibility = View.VISIBLE
-                        edgeRow.visibility = View.VISIBLE
-                    }
-                    display(pages.lastIndex)
-                }
-
-                fun fail(error: Throwable) {
-                    label.text = userMessage(error)
-                    output.visibility = View.GONE
-                    page.button("重试日志") { refresh() }
-                }
-
-                fun loadOnce() {
-                    val id = load
-                    browser.pool.execute {
-                        val result = runCatching {
-                            GitHub.jobLog(repo, job.getLong("id"), step?.getInt("number"), token,
-                                cancelled = { !alive(id) },
-                                onProgress = { snapshot ->
-                                    activity.runOnUiThread {
-                                        if (!alive(id)) return@runOnUiThread
-                                        // Follow the live tail while the rest of the log streams in.
-                                        label.text = "正在加载日志…"
-                                        val text = snapshot.text
-                                        output.text = if (text.length > 6000) "…" + text.takeLast(6000) else text
-                                    }
-                                })
+                if (GitHub.accelerationEnabled) page.message("日志已启用加速线路", 12)
+                read(page, {
+                    GitHub.jobLog(repo, job.getLong("id"), step?.getInt("number"), token)
+                }) { log ->
+                    val pages = sourceChunks(log.text)
+                    if (pages.isEmpty()) page.message("暂无输出，完成后可刷新")
+                    else {
+                        val label = page.message("", 12) as android.widget.TextView
+                        lateinit var output: android.widget.TextView
+                        var index = pages.lastIndex
+                        fun display(next: Int) {
+                            index = next.coerceIn(0, pages.lastIndex)
+                            label.text = "日志 ${index + 1} / ${pages.size}" + if (log.clipped) " · 仅末尾 128 KB" else ""
+                            output.text = pages[index].value
+                            page.body.scrollTo(0, 0)
                         }
-                        activity.runOnUiThread {
-                            if (!alive(id)) return@runOnUiThread
-                            result.fold({ show(it) }) { error ->
-                                when {
-                                    error is LogCancelled -> Unit
-                                    error is LogPending && !finished -> {
-                                        // Completed steps have logs right away; poll until this one finishes.
-                                        label.text = waitingMessage(step)
-                                        page.postDelayed({ if (alive(id)) loadOnce() }, 5000)
-                                    }
-                                    else -> fail(error)
-                                }
-                            }
+                        if (pages.size > 1) {
+                            page.actions("上一页", "下一页", false, { display(index - 1) }, { display(index + 1) })
+                            page.actions("首页", "末页", false, { display(0) }, { display(pages.lastIndex) })
                         }
+                        output = page.document(true)
+                        display(index)
                     }
                 }
-                loadOnce()
             }
             refresh()
         }
