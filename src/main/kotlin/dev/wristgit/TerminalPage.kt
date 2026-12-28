@@ -306,6 +306,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
             setPadding(dp(2), 0, dp(4), 0)
+            if (back != null) tap(Color.TRANSPARENT, 18, back)
         }
         bar.addView(label, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         if (clock != "off") bar.addView(TextClock(context).apply {
