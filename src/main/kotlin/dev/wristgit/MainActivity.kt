@@ -1,7 +1,6 @@
 package dev.wristgit
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.os.Bundle
 import android.text.InputType
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
@@ -28,7 +27,7 @@ class MainActivity : Activity() {
     private var auth: Future<*>? = null
     private var updateVisible = false
     private var updateChecking = false
-    private var updateDialog: AlertDialog? = null
+    private var updateDialog: WristDialog? = null
     @Volatile private var version = 0
     private var home = 0
     private var tab = 0
@@ -302,15 +301,20 @@ class MainActivity : Activity() {
         } else {
             val pull = index == 2
             fun find() = community { findThreads(name, pull) }
-            fun needLogin() = showDialogSecurely(AlertDialog.Builder(this)
-                .setTitle(str(R.string.s_0298))
-                .setMessage(if (pull) str(R.string.s_0330) else str(R.string.s_0331))
-                .setNegativeButton(str(R.string.s_0113), null)
-                .setPositiveButton(str(R.string.s_0332)) { _, _ ->
-                    repo = null
-                    home = 2
-                    render()
-                }.create())
+            fun needLogin() {
+                lateinit var dialog: WristDialog
+                dialog = WristDialog(this, str(R.string.s_0298), listOf(
+                    WristButton(str(R.string.s_0113)) { dialog.dismiss() },
+                    WristButton(str(R.string.s_0332), primary = true) {
+                        dialog.dismiss()
+                        repo = null
+                        home = 2
+                        render()
+                    }
+                ))
+                dialog.message(if (pull) str(R.string.s_0330) else str(R.string.s_0331))
+                showDialogSecurely(dialog)
+            }
             page.actions(if (pull) str(R.string.s_0217) else str(R.string.s_0300), str(R.string.s_0333), primary = {
                 if (session.token.isBlank()) needLogin()
                 else if (pull) community { createPull(name) }
@@ -487,10 +491,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showDialogSecurely(dialog: AlertDialog) {
-        if (prefs[Options.secure]) dialog.window?.addFlags(FLAG_SECURE)
-        dialog.show()
-    }
+    private fun showDialogSecurely(dialog: WristDialog) = dialog.show()
 
     private fun logout() {
         session.clear()
@@ -589,13 +590,13 @@ class MainActivity : Activity() {
             append("\n\n")
             append(info.notes.ifBlank { str(R.string.s_0373) })
         }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(str(R.string.s_0374, (info.version)))
-            .setMessage(message)
-            .setPositiveButton(str(R.string.s_0375)) { _, _ -> openUpdatePage(info) }
-            .setNegativeButton(str(R.string.s_0376), null)
-            .setNeutralButton(str(R.string.s_0377)) { _, _ -> prefs.skipUpdate(info.version) }
-            .create()
+        lateinit var dialog: WristDialog
+        dialog = WristDialog(this, str(R.string.s_0374, (info.version)), listOf(
+            WristButton(str(R.string.s_0375), primary = true) { dialog.dismiss(); openUpdatePage(info) },
+            WristButton(str(R.string.s_0376)) { dialog.dismiss() },
+            WristButton(str(R.string.s_0377)) { dialog.dismiss(); prefs.skipUpdate(info.version) }
+        ))
+        dialog.message(message)
         updateDialog = dialog
         showDialogSecurely(dialog)
     }
@@ -698,17 +699,13 @@ class MainActivity : Activity() {
         options.add(str(R.string.s_0357) to { loginForm(false) })
         if (signedIn) options.add(str(R.string.s_0398) to {
             if (prefs[Options.confirmLogout]) {
-                showDialogSecurely(AlertDialog.Builder(this)
-                    .setTitle(str(R.string.s_0399))
-                    .setMessage(str(R.string.s_0400))
-                    .setNegativeButton(str(R.string.s_0113), null)
-                    .setPositiveButton(str(R.string.s_0401)) { _, _ -> logout() }.create())
+                showDialogSecurely(WristDialog.confirm(this, str(R.string.s_0399), str(R.string.s_0400),
+                    str(R.string.s_0401), str(R.string.s_0113)) { logout() })
             } else logout()
         })
-        showDialogSecurely(AlertDialog.Builder(this)
-            .setTitle(if (signedIn) str(R.string.s_0363) else str(R.string.s_0362))
-            .setItems(options.map { it.first }.toTypedArray()) { _, index -> options[index].second() }
-            .setNegativeButton(str(R.string.s_0113), null).create())
+        showDialogSecurely(WristDialog.menu(this,
+            if (signedIn) str(R.string.s_0363) else str(R.string.s_0362),
+            options.map { it.first }) { index -> options[index].second() })
     }
 
     private fun resetAuth() {

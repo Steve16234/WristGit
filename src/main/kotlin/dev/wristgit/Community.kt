@@ -1,7 +1,5 @@
 package dev.wristgit
 
-import android.app.AlertDialog
-import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import android.widget.EditText
 import android.widget.Toast
 import org.json.JSONObject
@@ -56,16 +54,17 @@ internal class Community(
             toast(str(R.string.s_0112))
             return
         }
-        val dialog = AlertDialog.Builder(activity).setTitle(str(R.string.confirm_title, action))
-            .setMessage("@$login\n$target")
-            .setNegativeButton(str(R.string.s_0113), null)
-            .setPositiveButton(str(R.string.s_0114), null).create()
-        if (Preferences(activity)[Options.secure]) dialog.window?.addFlags(FLAG_SECURE)
+        val dialog = WristDialog(activity, str(R.string.confirm_title, action), listOf(
+            WristButton(str(R.string.s_0113)),
+            WristButton(str(R.string.s_0114), primary = true)
+        ))
+        dialog.message("@$login\n$target")
         var unconfirmed = false
         dialog.setOnDismissListener { if (unconfirmed) onUnconfirmed?.invoke() }
         dialog.show()
-        val confirmButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-        val cancelButton = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        val confirmButton = dialog.button(1)
+        val cancelButton = dialog.button(0)
+        cancelButton.setOnClickListener { dialog.dismiss() }
         var busy = false
         confirmButton.setOnClickListener {
             if (busy) return@setOnClickListener
@@ -78,7 +77,7 @@ internal class Community(
             dialog.setCancelable(false)
             confirmButton.isEnabled = false
             cancelButton.isEnabled = false
-            dialog.setMessage(str(R.string.s_0115, login, target))
+            dialog.message(str(R.string.s_0115, login, target))
             browser.pool.execute {
                 val result = runCatching(request)
                 activity.runOnUiThread {
@@ -95,7 +94,7 @@ internal class Community(
                     }) { error ->
                         dialog.setCancelable(true)
                         if (error is GitHub.Unauthorized || (error is ChangeFailure && error.code == 401)) {
-                            dialog.setMessage(str(R.string.s_0117, login, target))
+                            dialog.message(str(R.string.s_0117, login, target))
                             confirmButton.text = str(R.string.s_0118)
                             confirmButton.isEnabled = true
                             confirmButton.setOnClickListener {
@@ -105,14 +104,14 @@ internal class Community(
                             cancelButton.text = str(R.string.s_0119)
                             cancelButton.isEnabled = true
                         } else if (definiteFailure(error)) {
-                            dialog.setMessage(str(R.string.s_0120, login, target, (userMessage(error))))
+                            dialog.message(str(R.string.s_0120, login, target, (userMessage(error))))
                             confirmButton.text = str(R.string.s_0121)
                             confirmButton.isEnabled = true
                             cancelButton.text = str(R.string.s_0119)
                             cancelButton.isEnabled = true
                         } else {
                             unconfirmed = true
-                            dialog.setMessage(str(R.string.s_0122, login, target, (userMessage(error))))
+                            dialog.message(str(R.string.s_0122, login, target, (userMessage(error))))
                             confirmButton.text = str(R.string.s_0123)
                             confirmButton.isEnabled = false
                             cancelButton.text = str(R.string.s_0119)

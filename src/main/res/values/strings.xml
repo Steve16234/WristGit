@@ -865,4 +865,5 @@
     <string name="duration_hm">"%1$dh %2$dm"</string>
     <string name="duration_ms">"%1$dm %2$ds"</string>
     <string name="duration_s">"%1$ds"</string>
+    <string name="dialog_dismiss_hint">"点空白处取消"</string>
 </resources>

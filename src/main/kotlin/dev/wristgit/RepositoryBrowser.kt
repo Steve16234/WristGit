@@ -170,13 +170,13 @@ internal class RepositoryBrowser(
                     params.error = error.message
                     return@button
                 }
-                val dialog = android.app.AlertDialog.Builder(activity)
-                    .setTitle(str(R.string.s_0597))
-                    .setMessage(str(R.string.s_0598, repo, name, file, (payload.getString("ref")), login))
-                    .setNegativeButton(str(R.string.s_0113), null)
-                    .setPositiveButton(str(R.string.s_0599)) { _, _ ->
-                        if (sent) return@setPositiveButton
+                lateinit var dialog: WristDialog
+                dialog = WristDialog(activity, str(R.string.s_0597), listOf(
+                    WristButton(str(R.string.s_0113)) { dialog.dismiss() },
+                    WristButton(str(R.string.s_0599), primary = true) confirm@{
+                        if (sent) return@confirm
                         sent = true
+                        dialog.dismiss()
                         val id = ++generation
                         page.resetBody()
                         page.loading(str(R.string.s_0600))
@@ -192,10 +192,9 @@ internal class RepositoryBrowser(
                                 })
                             }
                         }
-                    }.create()
-                if (Preferences(activity)[Options.secure]) {
-                    dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-                }
+                    }
+                ))
+                dialog.message(str(R.string.s_0598, repo, name, file, (payload.getString("ref")), login))
                 dialog.show()
             }
             page.button(str(R.string.s_0603)) { runs("") }
