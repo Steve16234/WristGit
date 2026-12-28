@@ -3,7 +3,11 @@ package dev.wristgit
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class PreferencesTest {
+class PreferencesTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     private val queries = Queries("android", "stars", "best", 10, "open", "updated")
 
     @Test fun missingOrObsoleteValuesFallBackToDefaults() {

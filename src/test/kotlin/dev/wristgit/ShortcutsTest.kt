@@ -4,6 +4,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ShortcutsTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun pinsMoveToFrontWithoutLosingEntries() {
         val ids = listOf("code", "readme", "actions", "activity")
         assertEquals(listOf("actions", "code", "readme", "activity"),

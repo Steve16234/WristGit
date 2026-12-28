@@ -4,7 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-class BeijingTimeTest {
+class BeijingTimeTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun convertsUtcTimestampsToBeijingTime() {
         assertEquals("2026-12-28 00:05", beijingStamp("2026-12-27T16:05:04Z"))
         assertEquals("2026-12-28", beijingDate("2026-12-27T16:05:04Z"))

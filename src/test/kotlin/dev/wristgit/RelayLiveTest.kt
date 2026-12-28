@@ -9,6 +9,10 @@ import java.net.URL
  * WRISTGIT_RELAY_TOKEN holds the relay access token; it is never printed or stored.
  */
 class RelayLiveTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     private fun route(): RelayState? {
         val config = BuiltInRelay.config(System.getenv("WRISTGIT_RELAY_TOKEN").orEmpty()) ?: return null
         return RelayState(true, config)

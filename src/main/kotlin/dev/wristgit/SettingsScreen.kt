@@ -26,22 +26,22 @@ internal class SettingsScreen(
     private val stack = mutableListOf<Screen>()
     private lateinit var visible: TerminalPage
 
-    fun open() = push("设置") {
+    fun open() = push(str(R.string.s_0360)) {
         darkModeSwitch {
             applyChanges()
             refresh()
         }
-        setting("外观与显示", icon = R.drawable.ic_palette) { appearance() }
-        setting("操作与启动", icon = R.drawable.ic_gesture) { interaction() }
+        setting(str(R.string.s_0668), icon = R.drawable.ic_palette) { appearance() }
+        setting(str(R.string.s_0669), icon = R.drawable.ic_gesture) { interaction() }
         val source = prefs.relaySource()
         val builtInMissing = source == RelaySource.BUILT_IN && prefs.builtInRelayConfig() == null
-        setting("GitHub 加速线路",
-            (if (builtInMissing) "内置线路未配置" else source.label) + " · " + if (prefs[Options.acceleration]) "已开启" else "已关闭",
+        setting(str(R.string.s_0670),
+            (if (builtInMissing) str(R.string.s_0671) else source.label) + " · " + if (prefs[Options.acceleration]) str(R.string.s_0672) else str(R.string.s_0174),
             icon = R.drawable.ic_repo) { network() }
-        setting("仓库与搜索", icon = R.drawable.ic_repo) { browsing() }
-        setting("Issue 与 PR", icon = R.drawable.ic_issue) { issues() }
-        setting("隐私与数据", icon = R.drawable.ic_lock) { privacy() }
-        setting("关于", icon = R.drawable.ic_info) { about() }
+        setting(str(R.string.s_0673), icon = R.drawable.ic_repo) { browsing() }
+        setting(str(R.string.s_0674), icon = R.drawable.ic_issue) { issues() }
+        setting(str(R.string.s_0675), icon = R.drawable.ic_lock) { privacy() }
+        setting(str(R.string.s_0676), icon = R.drawable.ic_info) { about() }
     }
 
     private fun push(title: String, content: TerminalPage.() -> Unit) {
@@ -100,7 +100,7 @@ internal class SettingsScreen(
         }
     }
 
-    private fun appearance() = push("外观与显示") {
+    private fun appearance() = push(str(R.string.s_0668)) {
         choice(Options.palette)
         choice(Options.font)
         choice(Options.clock)
@@ -108,21 +108,21 @@ internal class SettingsScreen(
         if (round) toggle(Options.curve)
     }
 
-    private fun interaction() = push("操作与启动") {
+    private fun interaction() = push(str(R.string.s_0669)) {
         choice(Options.start)
         choice(Options.animation)
         toggle(Options.swipe)
         toggle(Options.haptics)
         if (Build.VERSION.SDK_INT >= 26) choice(Options.rotary)
-        message("关闭滑动后仍可点标签切页，点标题返回。启动页面在下次打开时生效。", 12)
+        message(str(R.string.s_0677), 12)
     }
 
-    private fun network() = push("GitHub 加速线路") {
+    private fun network() = push(str(R.string.s_0670)) {
         val enabled = prefs[Options.acceleration]
         val source = prefs.relaySource()
         val config = prefs.relayConfig()
         val customAddress = prefs.relayAddress().takeIf { it.isNotBlank() }
-        setting("使用加速线路", checked = enabled) {
+        setting(str(R.string.s_0678), checked = enabled) {
             if (enabled) {
                 prefs[Options.acceleration] = false
                 applyChanges()
@@ -130,7 +130,7 @@ internal class SettingsScreen(
             } else if (config == null) {
                 if (source == RelaySource.CUSTOM) editRelay()
                 else {
-                    Toast.makeText(context, "此构建未配置内置线路，请选择自定义线路", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, str(R.string.s_0679), Toast.LENGTH_LONG).show()
                     refresh()
                 }
             } else {
@@ -139,48 +139,48 @@ internal class SettingsScreen(
                 refresh()
             }
         }
-        setting("当前线路", source.label, icon = R.drawable.ic_repo) {
-            push("选择加速线路") {
+        setting(str(R.string.s_0680), source.label, icon = R.drawable.ic_repo) {
+            push(str(R.string.s_0681)) {
                 val selected = prefs.relaySource()
                 val builtIn = prefs.builtInRelayConfig()
-                setting("内置线路", if (builtIn != null) "无需配置 · ${BuiltInRelay.ADDRESS}" else "此构建未配置访问令牌", selected = selected == RelaySource.BUILT_IN) {
+                setting(str(R.string.s_0546), if (builtIn != null) str(R.string.s_0682, (BuiltInRelay.ADDRESS)) else str(R.string.s_0683), selected = selected == RelaySource.BUILT_IN) {
                     prefs.setRelaySource(RelaySource.BUILT_IN)
                     if (prefs.relayConfig() == null) prefs[Options.acceleration] = false
                     applyChanges()
                     back()
                 }
-                setting("自定义线路", customAddress ?: "使用自己的服务器", selected = selected == RelaySource.CUSTOM) {
+                setting(str(R.string.s_0547), customAddress ?: str(R.string.s_0684), selected = selected == RelaySource.CUSTOM) {
                     prefs.setRelaySource(RelaySource.CUSTOM)
                     if (prefs.relayConfig() == null) prefs[Options.acceleration] = false
                     applyChanges()
                     back()
                 }
-                message("切换线路不会删除已保存的自定义配置。", 12)
+                message(str(R.string.s_0685), 12)
             }
         }
-        setting("配置自定义线路", customAddress ?: "未配置", icon = R.drawable.ic_key) {
+        setting(str(R.string.s_0686), customAddress ?: str(R.string.s_0687), icon = R.drawable.ic_key) {
             editRelay()
         }
         if (config == null) message(
-            if (source == RelaySource.BUILT_IN) "此构建未配置内置线路；请选择自定义线路。"
-            else "自定义线路配置不完整；请重新配置或切换内置线路。", 12)
+            if (source == RelaySource.BUILT_IN) str(R.string.s_0688)
+            else str(R.string.s_0689), 12)
         if (config != null) {
-            val label = if (source == RelaySource.BUILT_IN) "内置线路" else "自定义线路"
-            val status = message("尚未测试", 12) as android.widget.TextView
+            val label = if (source == RelaySource.BUILT_IN) str(R.string.s_0546) else str(R.string.s_0547)
+            val status = message(str(R.string.s_0690), 12) as android.widget.TextView
             lateinit var test: android.widget.TextView
-            test = button("测试$label（不传登录凭据）") {
+            test = button(str(R.string.s_0691, label)) {
                 test.isEnabled = false
-                test.text = "正在测试$label…"
-                status.text = "正在连接 GitHub…"
+                test.text = str(R.string.s_0692, label)
+                status.text = str(R.string.s_0410)
                 executor.execute {
                     val result = runCatching { GitHub.testRelay(config) }
                     val activity = context as Activity
                     activity.runOnUiThread {
                         if (!test.isAttachedToWindow || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                         test.isEnabled = true
-                        test.text = "测试$label（不传登录凭据）"
+                        test.text = str(R.string.s_0691, label)
                         status.text = result.fold(
-                            { "已连接 GitHub · ${it}ms" },
+                            { str(R.string.s_0693, (it)) },
                             { userMessage(it) }
                         )
                     }
@@ -188,12 +188,12 @@ internal class SettingsScreen(
             }
         }
         message(if (source == RelaySource.BUILT_IN && config == null)
-            "此构建未配置内置线路，自定义线路仍可使用。"
-            else "内置线路无需填写参数，开启后优先直连 GitHub，直连失败时自动改走线路，重复请求复用连接。也可以切换到自己的服务器。", 12)
-        if (source == RelaySource.CUSTOM && config != null && !prefs.relayPersistent()) message("设备不支持加密保存访问令牌，重启应用后需重新输入。", 12)
+            str(R.string.s_0694)
+            else str(R.string.s_0695), 12)
+        if (source == RelaySource.CUSTOM && config != null && !prefs.relayPersistent()) message(str(R.string.s_0696), 12)
     }
 
-    private fun editRelay() = push("配置自定义线路") {
+    private fun editRelay() = push(str(R.string.s_0686)) {
         fun field(label: String, initial: String, secret: Boolean = false): EditText {
             val editor = EditText(context).apply {
                 hint = label
@@ -207,15 +207,15 @@ internal class SettingsScreen(
             input(editor)
             return editor
         }
-        section("TLS 线路地址")
-        val address = field("服务器:端口", prefs.relayAddress())
-        section("证书 SHA-256 指纹")
-        val pin = field("64 位十六进制指纹", prefs.relayFingerprint())
-        section("访问令牌")
+        section(str(R.string.s_0697))
+        val address = field(str(R.string.s_0698), prefs.relayAddress())
+        section(str(R.string.s_0699))
+        val pin = field(str(R.string.s_0700), prefs.relayFingerprint())
+        section(str(R.string.s_0701))
         val old = prefs.customRelayConfig()
-        val token = field(if (old != null) "留空保留原令牌" else "64 位访问令牌", "", secret = true)
-        message("仅填写自己信任的服务端配置。更换地址或指纹需要重新输入令牌。保存后会切换到自定义线路并开启。", 12)
-        button("保存并开启", primary = true) {
+        val token = field(if (old != null) str(R.string.s_0702) else str(R.string.s_0703), "", secret = true)
+        message(str(R.string.s_0704), 12)
+        button(str(R.string.s_0705), primary = true) {
             try {
                 prefs.saveRelay(address.text.toString(), pin.text.toString(), token.text.toString())
                 token.setText("")
@@ -225,47 +225,47 @@ internal class SettingsScreen(
                     android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(token.windowToken, 0)
                 back()
             } catch (e: IllegalArgumentException) {
-                Toast.makeText(context, e.message ?: "线路配置无效", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, e.message ?: str(R.string.s_0706), Toast.LENGTH_LONG).show()
             }
         }
     }
 
-    private fun browsing() = push("仓库与搜索") {
+    private fun browsing() = push(str(R.string.s_0673)) {
         choice(Options.topic)
         choice(Options.discoverSort)
         choice(Options.searchSort)
         choice(Options.limit)
         toggle(Options.descriptions)
         toggle(Options.stats)
-        message("加载条数也适用于 Issue 和 PR。仓库概览始终显示完整信息。", 12)
+        message(str(R.string.s_0707), 12)
     }
 
-    private fun issues() = push("Issue 与 PR") {
+    private fun issues() = push(str(R.string.s_0674)) {
         choice(Options.issueState)
         choice(Options.issueSort)
         choice(Options.readerSize)
-        section("正文预览")
-        reader("这是一段示例文字。\nFix #42 · Android", prefs[Options.readerSize])
+        section(str(R.string.s_0708))
+        reader(str(R.string.s_0709), prefs[Options.readerSize])
     }
 
-    private fun privacy() = push("隐私与数据") {
+    private fun privacy() = push(str(R.string.s_0675)) {
         toggle(Options.secure)
         toggle(Options.keepCode)
         toggle(Options.confirmLogout)
-        message("登录页始终禁止截屏。设备码常亮仅在等待授权时生效。", 12)
-        section("本机数据")
+        message(str(R.string.s_0710), 12)
+        section(str(R.string.s_0711))
         val count = favorites.all.size
         if (count > 0) {
-            setting("清空收藏", "共 $count 个仓库") {
-                confirm("清空收藏", "将移除本机所有账号共用的 $count 个收藏，无法撤销。") {
+            setting(str(R.string.s_0712), str(R.string.s_0365, count)) {
+                confirm(str(R.string.s_0712), str(R.string.s_0713, count)) {
                     favorites.edit().clear().apply()
                 }
             }
         } else {
-            card("本地收藏", "暂无收藏")
+            card(str(R.string.s_0355), str(R.string.s_0714))
         }
-        setting("恢复默认设置") {
-            confirm("恢复默认设置", "偏好将恢复默认值，并清除自定义加速线路配置与访问令牌。保留登录状态和本地收藏。") {
+        setting(str(R.string.s_0715)) {
+            confirm(str(R.string.s_0715), str(R.string.s_0716)) {
                 prefs.reset()
                 applyChanges()
             }
@@ -274,20 +274,20 @@ internal class SettingsScreen(
 
     private fun confirm(title: String, prompt: String, action: () -> Unit) = push(title) {
         message(prompt)
-        button("取消", primary = true, action = ::back)
-        button("确认$title") {
+        button(str(R.string.s_0113), primary = true, action = ::back)
+        button(str(R.string.s_0717, title)) {
             action()
-            Toast.makeText(context, "操作完成", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, str(R.string.s_0718), Toast.LENGTH_SHORT).show()
             back()
         }
     }
 
-    private fun about() = push("关于") {
+    private fun about() = push(str(R.string.s_0676)) {
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        card(context.getString(R.string.app_name), "版本 $version", icon = R.drawable.ic_watch)
-        button("检查更新", primary = true) { checkUpdates() }
-        message("启动时会自动检查 GitHub 最新发行版；有新版本可在此下载并安装。")
-        message("独立第三方 GitHub 客户端。收藏和偏好仅保存在本机。")
-        message("Android 6.0 及以上尝试使用系统密钥库加密登录凭据，不支持时仅在内存中保留。", 12)
+        card(context.getString(R.string.app_name), str(R.string.s_0719, version), icon = R.drawable.ic_watch)
+        button(str(R.string.s_0720), primary = true) { checkUpdates() }
+        message(str(R.string.s_0721))
+        message(str(R.string.s_0722))
+        message(str(R.string.s_0723), 12)
     }
 }

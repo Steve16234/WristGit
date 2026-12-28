@@ -35,12 +35,12 @@ internal fun artifactDownload(item: JSONObject, token: String): RelayDownload? {
 }
 
 internal fun downloadError(code: Int): String = when (code) {
-    401 -> "登录已失效，请重新登录"
-    403 -> "无权下载该文件"
-    404 -> "文件不存在或已删除"
-    410 -> "文件已过期"
-    429 -> "请求过多，请稍后再试"
-    else -> "下载失败（HTTP $code）"
+    401 -> str(R.string.s_0228)
+    403 -> str(R.string.s_0563)
+    404 -> str(R.string.s_0564)
+    410 -> str(R.string.s_0565)
+    429 -> str(R.string.s_0009)
+    else -> str(R.string.s_0566, code)
 }
 
 /** An open download response; closing releases the connection and any relay bridge. */
@@ -62,17 +62,17 @@ internal fun openDownload(url: String, token: String): DownloadResponse {
     var current = url
     var bearer = token
     for (hop in 0..5) {
-        if (!downloadUrlAllowed(current)) throw IOException("下载地址不受支持")
+        if (!downloadUrlAllowed(current)) throw IOException(str(R.string.s_0567))
         val (handle, code) = openDownloadHop(current, bearer)
         if (code in setOf(301, 302, 303, 307, 308)) {
             val next: String
             try {
-                val location = handle.connection.getHeaderField("Location") ?: throw IOException("下载地址无效")
+                val location = handle.connection.getHeaderField("Location") ?: throw IOException(str(R.string.s_0568))
                 next = try { URL(URL(current), location).toString() } catch (_: Exception) {
-                    throw IOException("下载地址无效")
+                    throw IOException(str(R.string.s_0568))
                 }
-                if (hop == 5) throw IOException("重定向次数过多")
-                if (!downloadUrlAllowed(next)) throw IOException("下载地址不受支持")
+                if (hop == 5) throw IOException(str(R.string.s_0444))
+                if (!downloadUrlAllowed(next)) throw IOException(str(R.string.s_0567))
             } finally {
                 handle.close()
             }
@@ -82,7 +82,7 @@ internal fun openDownload(url: String, token: String): DownloadResponse {
         }
         return DownloadResponse(handle.connection, handle)
     }
-    throw IOException("重定向次数过多")
+    throw IOException(str(R.string.s_0444))
 }
 
 private fun openDownloadHop(url: String, bearer: String): Pair<RoutedConnection, Int> {
@@ -119,7 +119,7 @@ private fun openDownloadHop(url: String, bearer: String): Pair<RoutedConnection,
             failure = if (reason != null) IOException(reason, e) else e
         }
     }
-    throw failure ?: IOException("下载失败，请稍后重试")
+    throw failure ?: IOException(str(R.string.s_0569))
 }
 
 /**
@@ -130,7 +130,7 @@ private fun openDownloadHop(url: String, bearer: String): Pair<RoutedConnection,
  */
 internal class RelayDownloader(private val activity: Activity) {
     private class Task(val name: String, val size: Long) {
-        @Volatile var state = "排队中"
+        @Volatile var state = str(R.string.s_0013)
         @Volatile var done = 0L
         @Volatile var total = -1L
         @Volatile var error: String? = null
@@ -146,7 +146,7 @@ internal class RelayDownloader(private val activity: Activity) {
     private val tasks = java.util.Collections.synchronizedList(mutableListOf<Task>())
 
     fun active(): Boolean = synchronized(tasks) {
-        tasks.any { it.state == "排队中" || it.state == "下载中" }
+        tasks.any { it.state == str(R.string.s_0013) || it.state == str(R.string.s_0570) }
     }
 
     fun shutdown() {
@@ -154,14 +154,14 @@ internal class RelayDownloader(private val activity: Activity) {
     }
 
     fun recent(): List<Pair<String, String>> = synchronized(tasks) {
-        val route = if (GitHub.accelerationEnabled) "加速模式" else "应用内下载"
+        val route = if (GitHub.accelerationEnabled) str(R.string.s_0571) else str(R.string.s_0572)
         tasks.take(30).map { task ->
             val label = when {
-                task.error != null -> "$route · 下载失败：${task.error}"
-                task.state == "已保存" -> "$route · 已保存 · ${bytesLabel(task.done)}"
-                task.state == "下载中" -> {
+                task.error != null -> str(R.string.s_0573, route, (task.error))
+                task.state == str(R.string.s_0574) -> str(R.string.s_0575, route, (bytesLabel(task.done)))
+                task.state == str(R.string.s_0570) -> {
                     val total = if (task.total > 0) " / ${bytesLabel(task.total)}" else ""
-                    "$route · 下载中 · ${bytesLabel(task.done)}$total"
+                    str(R.string.s_0576, route, (bytesLabel(task.done)), total)
                 }
                 else -> "$route · ${task.state}"
             }
@@ -179,7 +179,7 @@ internal class RelayDownloader(private val activity: Activity) {
     private fun run(task: Task, request: RelayDownload) {
         var target: Target? = null
         try {
-            task.state = "下载中"
+            task.state = str(R.string.s_0570)
             openDownload(request.url, request.token).use { response ->
                 val connection = response.connection
                 val code = connection.responseCode
@@ -192,13 +192,13 @@ internal class RelayDownloader(private val activity: Activity) {
                 sink.finish()
             }
             if (task.total > 0) task.done = task.total
-            task.state = "已保存"
-            toast("已保存 · ${task.name}")
+            task.state = str(R.string.s_0574)
+            toast(str(R.string.s_0577, (task.name)))
         } catch (e: Exception) {
             runCatching { target?.abort() }
             task.error = userMessage(e)
-            task.state = "下载失败"
-            toast("下载失败：${task.name}")
+            task.state = str(R.string.s_0578)
+            toast(str(R.string.s_0393, (task.name)))
         }
     }
 
@@ -216,8 +216,8 @@ internal class RelayDownloader(private val activity: Activity) {
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException("无法创建下载文件")
-        val output = resolver.openOutputStream(uri) ?: throw IOException("无法创建下载文件")
+            ?: throw IOException(str(R.string.s_0579))
+        val output = resolver.openOutputStream(uri) ?: throw IOException(str(R.string.s_0579))
         return object : Target {
             override fun write(input: InputStream, onRead: (Long) -> Unit) = copy(input, output, onRead)
             override fun finish() {
@@ -234,7 +234,7 @@ internal class RelayDownloader(private val activity: Activity) {
 
     private fun fileTarget(name: String, mime: String): Target {
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        if (!dir.exists() && !dir.mkdirs()) throw IOException("无法访问下载目录")
+        if (!dir.exists() && !dir.mkdirs()) throw IOException(str(R.string.s_0580))
         var file = File(dir, name)
         if (file.exists()) {
             val base = name.substringBeforeLast('.', name)

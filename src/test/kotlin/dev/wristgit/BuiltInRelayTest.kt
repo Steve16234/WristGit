@@ -4,6 +4,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BuiltInRelayTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     private val syntheticToken = "cd".repeat(32)
 
     @Test fun builtInRelayConfigRequiresInjectedToken() {

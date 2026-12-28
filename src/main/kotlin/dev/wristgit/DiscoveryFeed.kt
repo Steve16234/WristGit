@@ -41,7 +41,7 @@ internal class DiscoveryFeed(
         val number = pages.begin(refresh) ?: return
         removeBanner()
         if (!refresh) removeFooter()
-        footer = page.loading(if (refresh || number == 1) "加载中…" else "加载更多…")
+        footer = page.loading(if (refresh || number == 1) str(R.string.s_0108) else str(R.string.s_0244))
         pool.execute {
             try {
                 val result = GitHub.get("$path&page=$number", token)
@@ -58,9 +58,9 @@ internal class DiscoveryFeed(
                     }
                     rows.forEachIndexed { i, row -> if (unique[i]) showRepo(row) }
                     if (pages.hasMore) {
-                        footer = page.button("加载更多") { load() }
+                        footer = page.button(str(R.string.s_0245)) { load() }
                     } else {
-                        footer = page.message(if (number == 1 && rows.isEmpty()) "暂无结果" else "已加载全部可用结果 · 下拉刷新")
+                        footer = page.message(if (number == 1 && rows.isEmpty()) str(R.string.s_0246) else str(R.string.s_0247))
                     }
                 }
             } catch (e: Exception) {
@@ -73,9 +73,9 @@ internal class DiscoveryFeed(
                         onUnauthorized()
                     } else {
                         val reason = if (e.message == "GitHub HTTP 422" && path.startsWith("/search/"))
-                            "搜索语法无效，请修改关键词" else userMessage(e)
-                        if (refresh) banner = page.banner("刷新失败：$reason") { load(refresh = true) }
-                        else footer = page.button("$reason · 重试") { load() }
+                            str(R.string.s_0248) else userMessage(e)
+                        if (refresh) banner = page.banner(str(R.string.s_0249, reason)) { load(refresh = true) }
+                        else footer = page.button(str(R.string.s_0111, reason)) { load() }
                     }
                 }
             }

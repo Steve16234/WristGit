@@ -8,77 +8,77 @@ import org.json.JSONObject
 internal fun Community.fileEditor(
     repo: String, ref: String?, original: String, sha: String?,
     path: String = "", creating: Boolean
-) = browser.open(if (creating) "新建文件" else "编辑文件") { page ->
+) = browser.open(if (creating) str(R.string.s_0032) else str(R.string.s_0033)) { page ->
     page.section(repo + (ref?.let { " · $it" } ?: ""))
-    val field = page.field("例如 docs/note.md").apply {
+    val field = page.field(str(R.string.s_0034)).apply {
         setText(path)
         isEnabled = creating
         inputType = inputType or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
     }
-    val body = page.field("文件内容 · UTF-8，最多 96 KB", true).apply {
+    val body = page.field(str(R.string.s_0035), true).apply {
         typeface = Typeface.MONOSPACE
         inputType = inputType or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         setText(original)
     }
-    val message = page.field("提交说明").apply {
-        if (!creating) setText("更新 ${path.substringAfterLast('/')}")
+    val message = page.field(str(R.string.s_0036)).apply {
+        if (!creating) setText(str(R.string.s_0037, (path.substringAfterLast('/'))))
     }
     page.message(
-        if (creating) "新文件直接提交到所选分支" + (ref?.let { " $it" } ?: "（默认分支）") + "，无法在手表上编辑二进制文件。"
-        else "直接提交到当前分支，可能触发自动构建。"
+        if (creating) str(R.string.s_0038) + (ref?.let { " $it" } ?: str(R.string.s_0039)) + str(R.string.s_0040)
+        else str(R.string.s_0041)
     )
-    page.button(if (creating) "创建并提交" else "提交修改", primary = true) {
+    page.button(if (creating) str(R.string.s_0042) else str(R.string.s_0043), primary = true) {
         val target: String
         val payload: JSONObject
         try {
             target = if (creating) repoFilePath(field.text.toString()) else path
             val text = body.text.toString()
-            if (!creating && text == original) throw IllegalArgumentException("文件没有变化")
+            if (!creating && text == original) throw IllegalArgumentException(str(R.string.s_0044))
             payload = fileCommitPayload(message.text.toString(), text, if (creating) null else sha, ref)
         } catch (e: IllegalArgumentException) {
             toast(e.message.orEmpty())
             return@button
         }
-        confirm(page, if (creating) "创建文件" else "提交修改",
-            "$repo\n${ref ?: "默认分支"}\n$target\n${payload.getString("message")}",
+        confirm(page, if (creating) str(R.string.s_0045) else str(R.string.s_0043),
+            "$repo\n${ref ?: str(R.string.s_0046)}\n$target\n${payload.getString("message")}",
             { GitHub.change(contentsPath(repo, target, null), token, "PUT", payload) }) {
             page.resetBody()
-            page.message(if (creating) "文件已创建" else "修改已提交")
-            page.message("返回并刷新后可见最新内容", 12)
-            page.button("返回") { browser.back() }
+            page.message(if (creating) str(R.string.s_0047) else str(R.string.s_0048))
+            page.message(str(R.string.s_0049), 12)
+            page.button(str(R.string.s_0050)) { browser.back() }
         }
     }
 }
 
 internal fun Community.deleteFile(repo: String, path: String, ref: String?, sha: String?) {
     if (sha == null) {
-        toast("无法核对文件版本，请刷新后重试")
+        toast(str(R.string.s_0051))
         return
     }
-    browser.open("删除文件") { page ->
-        page.card(path, "$repo · ${ref ?: "默认分支"}")
-        page.message("删除会直接提交到该分支，可通过提交历史恢复。")
-        val message = page.field("提交说明").apply { setText("删除 ${path.substringAfterLast('/')}") }
-        page.button("确认删除", primary = true) {
+    browser.open(str(R.string.s_0052)) { page ->
+        page.card(path, "$repo · ${ref ?: str(R.string.s_0046)}")
+        page.message(str(R.string.s_0053))
+        val message = page.field(str(R.string.s_0036)).apply { setText(str(R.string.s_0054, (path.substringAfterLast('/')))) }
+        page.button(str(R.string.s_0055), primary = true) {
             val payload = try {
                 fileDeletePayload(message.text.toString(), sha, ref)
             } catch (e: IllegalArgumentException) {
                 toast(e.message.orEmpty())
                 return@button
             }
-            confirm(page, "删除文件", "$repo\n${ref ?: "默认分支"}\n$path\n${payload.getString("message")}", {
+            confirm(page, str(R.string.s_0052), "$repo\n${ref ?: str(R.string.s_0046)}\n$path\n${payload.getString("message")}", {
                 GitHub.change(contentsPath(repo, path, null), token, "DELETE", payload)
             }) {
                 page.resetBody()
-                page.message("文件已删除")
-                page.button("返回") { browser.back() }
+                page.message(str(R.string.s_0056))
+                page.button(str(R.string.s_0050)) { browser.back() }
             }
         }
     }
 }
 
 /** Branch list with create and delete; the default branch is protected. */
-internal fun Community.branchAdmin(repo: String) = browser.open("分支管理") { page ->
+internal fun Community.branchAdmin(repo: String) = browser.open(str(R.string.s_0057)) { page ->
     fun display(number: Int) {
         read(page, {
             val info = GitHub.get(repositoryPath(repo), token)
@@ -86,13 +86,13 @@ internal fun Community.branchAdmin(repo: String) = browser.open("分支管理") 
                 GitHub.list("${repositoryPath(repo)}/branches?per_page=$PAGE_SIZE&page=$number", token)
         }) { (default, rows) ->
             page.resetBody()
-            page.section("$repo · 默认 ${default.ifBlank { "未读取" }}")
-            page.button("新建分支", primary = true) { createBranch(repo, default) { display(1) } }
-            if (rows.length() == 0) page.message(if (number == 1) "暂无分支" else "没有更多分支")
+            page.section(str(R.string.s_0059, repo, (default.ifBlank { str(R.string.s_0058) })))
+            page.button(str(R.string.s_0060), primary = true) { createBranch(repo, default) { display(1) } }
+            if (rows.length() == 0) page.message(if (number == 1) str(R.string.s_0061) else str(R.string.s_0062))
             for (i in 0 until rows.length()) {
                 val name = rows.optJSONObject(i)?.text("name").orEmpty()
                 if (name.isBlank()) continue
-                page.setting(name, if (name == default) "默认分支" else "点击管理") {
+                page.setting(name, if (name == default) str(R.string.s_0046) else str(R.string.s_0063)) {
                     branchDetail(repo, name, default) { display(number) }
                 }
             }
@@ -104,19 +104,19 @@ internal fun Community.branchAdmin(repo: String) = browser.open("分支管理") 
 
 private fun Community.branchDetail(repo: String, branch: String, default: String, refresh: () -> Unit) =
     browser.open(branch) { page ->
-        page.card(branch, repo, if (branch == default) "默认分支" else "分支")
+        page.card(branch, repo, if (branch == default) str(R.string.s_0046) else str(R.string.s_0064))
         if (branch == default) {
-            page.message("默认分支不能删除。")
-            page.button("从此分支新建分支") { createBranch(repo, branch, refresh) }
+            page.message(str(R.string.s_0065))
+            page.button(str(R.string.s_0066)) { createBranch(repo, branch, refresh) }
         } else {
-            page.button("从此分支新建分支") { createBranch(repo, branch, refresh) }
-            page.button("删除分支") {
-                confirm(page, "删除分支", "$repo\n$branch", {
+            page.button(str(R.string.s_0066)) { createBranch(repo, branch, refresh) }
+            page.button(str(R.string.s_0067)) {
+                confirm(page, str(R.string.s_0067), "$repo\n$branch", {
                     GitHub.change(branchDeletePath(repo, branch), token, "DELETE")
                 }) {
                     page.resetBody()
-                    page.message("分支已删除")
-                    page.button("返回") { browser.back() }
+                    page.message(str(R.string.s_0068))
+                    page.button(str(R.string.s_0050)) { browser.back() }
                     refresh()
                 }
             }
@@ -124,12 +124,12 @@ private fun Community.branchDetail(repo: String, branch: String, default: String
     }
 
 private fun Community.createBranch(repo: String, base: String, refresh: () -> Unit) =
-    browser.open("新建分支") { page ->
+    browser.open(str(R.string.s_0060)) { page ->
         page.section(repo)
-        val name = page.field("新分支名，例如 feature/fix")
-        val source = page.field("基于分支").apply { setText(base) }
-        page.message("从所选分支的最新提交创建，不会修改现有文件。")
-        page.button("创建分支", primary = true) {
+        val name = page.field(str(R.string.s_0069))
+        val source = page.field(str(R.string.s_0070)).apply { setText(base) }
+        page.message(str(R.string.s_0071))
+        page.button(str(R.string.s_0072), primary = true) {
             val target: String
             val from: String
             try {
@@ -139,39 +139,39 @@ private fun Community.createBranch(repo: String, base: String, refresh: () -> Un
                 toast(e.message.orEmpty())
                 return@button
             }
-            confirm(page, "创建分支", "$repo\n$target ← $from", {
+            confirm(page, str(R.string.s_0072), "$repo\n$target ← $from", {
                 val ref = GitHub.get(branchRefPath(repo, from), token)
                 val sha = ref.getJSONObject("object").getString("sha")
                 GitHub.change("${repositoryPath(repo)}/git/refs", token, "POST", newBranchPayload(target, sha))
             }) {
                 page.resetBody()
-                page.message("分支已创建：$target")
-                page.button("返回") { browser.back() }
+                page.message(str(R.string.s_0073, target))
+                page.button(str(R.string.s_0050)) { browser.back() }
                 refresh()
             }
         }
     }
 
 /** Deleting a repository requires typing its full name before the confirmation dialog. */
-internal fun Community.deleteRepository(repo: String) = browser.open("删除仓库") { page ->
-    page.card(repo, "永久删除仓库及全部内容")
-    page.message("将删除代码、分支、Issue、PR、Actions 与发行版，无法撤销。")
-    val typed = page.field("输入仓库全名确认")
-    page.button("永久删除", primary = true) {
+internal fun Community.deleteRepository(repo: String) = browser.open(str(R.string.s_0074)) { page ->
+    page.card(repo, str(R.string.s_0075))
+    page.message(str(R.string.s_0076))
+    val typed = page.field(str(R.string.s_0077))
+    page.button(str(R.string.s_0078), primary = true) {
         if (typed.text.toString().trim() != repo) {
-            typed.error = "请输入 $repo"
+            typed.error = str(R.string.s_0079, repo)
             return@button
         }
-        confirm(page, "永久删除仓库", "$repo\n不可恢复", {
+        confirm(page, str(R.string.s_0080), str(R.string.s_0081, repo), {
             GitHub.change(repositoryPath(repo), token, "DELETE")
         }) {
             page.resetBody()
-            page.message("仓库已删除")
+            page.message(str(R.string.s_0082))
         }
     }
 }
 
-internal fun Community.manageLabels(repo: String, number: Int) = browser.open("管理标签") { page ->
+internal fun Community.manageLabels(repo: String, number: Int) = browser.open(str(R.string.s_0083)) { page ->
     fun display() {
         read(page, {
             val available = GitHub.list("${repositoryPath(repo)}/labels?per_page=100", token)
@@ -180,29 +180,29 @@ internal fun Community.manageLabels(repo: String, number: Int) = browser.open("�
         }) { (available, applied) ->
             page.resetBody()
             val selected = (0 until applied.length()).mapNotNull { applied.optJSONObject(it)?.text("name") }.toSet()
-            page.section("$repo #$number · 已选 ${selected.size}")
-            if (available.length() == 0) page.message("仓库暂无标签，请先在 GitHub 网页创建")
+            page.section(str(R.string.s_0084, repo, number, (selected.size)))
+            if (available.length() == 0) page.message(str(R.string.s_0085))
             for (i in 0 until available.length()) {
                 val label = available.optJSONObject(i) ?: continue
                 val labelName = label.text("name")
                 if (labelName.isBlank()) continue
                 val on = labelName in selected
-                page.setting(labelName, if (on) "已添加 · 点击移除" else "点击添加", selected = on) {
-                    confirm(page, if (on) "移除标签" else "添加标签", "$repo #$number\n$labelName", {
+                page.setting(labelName, if (on) str(R.string.s_0086) else str(R.string.s_0087), selected = on) {
+                    confirm(page, if (on) str(R.string.s_0088) else str(R.string.s_0089), "$repo #$number\n$labelName", {
                         if (on) GitHub.change("${repositoryPath(repo)}/issues/$number/labels/${encodePath(labelName)}", token, "DELETE")
                         else GitHub.change("${repositoryPath(repo)}/issues/$number/labels", token, "POST",
                             JSONObject().put("labels", JSONArray().put(labelName)))
                     }) { display() }
                 }
             }
-            page.button("刷新") { display() }
-            page.button("返回") { browser.back() }
+            page.button(str(R.string.s_0090)) { display() }
+            page.button(str(R.string.s_0050)) { browser.back() }
         }
     }
     display()
 }
 
-internal fun Community.manageAssignees(repo: String, number: Int) = browser.open("管理受派人") { page ->
+internal fun Community.manageAssignees(repo: String, number: Int) = browser.open(str(R.string.s_0091)) { page ->
     fun display() {
         read(page, {
             val available = GitHub.list("${repositoryPath(repo)}/assignees?per_page=100", token)
@@ -211,47 +211,47 @@ internal fun Community.manageAssignees(repo: String, number: Int) = browser.open
         }) { (available, applied) ->
             page.resetBody()
             val selected = (0 until applied.length()).mapNotNull { applied.optJSONObject(it)?.text("login") }.toSet()
-            page.section("$repo #$number · 已指派 ${selected.size}")
-            if (available.length() == 0) page.message("仓库暂无可指派成员")
+            page.section(str(R.string.s_0092, repo, number, (selected.size)))
+            if (available.length() == 0) page.message(str(R.string.s_0093))
             for (i in 0 until available.length()) {
                 val user = available.optJSONObject(i)?.text("login").orEmpty()
                 if (user.isBlank()) continue
                 val on = user in selected
-                page.setting("@$user", if (on) "已指派 · 点击取消" else "点击指派", selected = on) {
+                page.setting("@$user", if (on) str(R.string.s_0094) else str(R.string.s_0095), selected = on) {
                     val payload = JSONObject().put("assignees", JSONArray().put(user))
-                    confirm(page, if (on) "取消指派" else "指派", "$repo #$number\n@$user", {
+                    confirm(page, if (on) str(R.string.s_0096) else str(R.string.s_0097), "$repo #$number\n@$user", {
                         GitHub.change("${repositoryPath(repo)}/issues/$number/assignees", token,
                             if (on) "DELETE" else "POST", payload)
                     }) { display() }
                 }
             }
-            page.button("刷新") { display() }
-            page.button("返回") { browser.back() }
+            page.button(str(R.string.s_0090)) { display() }
+            page.button(str(R.string.s_0050)) { browser.back() }
         }
     }
     display()
 }
 
 /** Search code inside one repository; GitHub only indexes each repository's default branch. */
-internal fun Community.findCode(repo: String) = browser.open("搜索代码") { page ->
+internal fun Community.findCode(repo: String) = browser.open(str(R.string.s_0098)) { page ->
     page.section(repo)
-    val input = page.field("代码关键词或搜索语法")
-    page.message("GitHub 代码搜索仅收录默认分支，需要登录。", 12)
-    page.button("搜索", primary = true) {
+    val input = page.field(str(R.string.s_0099))
+    page.message(str(R.string.s_0100), 12)
+    page.button(str(R.string.s_0101), primary = true) {
         val term = input.text.toString().trim()
-        if (term.isEmpty()) input.error = "请输入关键词" else searchCode(term, repo)
+        if (term.isEmpty()) input.error = str(R.string.s_0102) else searchCode(term, repo)
     }
 }
 
 internal fun Community.searchCode(term: String, repo: String? = null) {
     val value = term.trim()
     if (value.isEmpty()) {
-        toast("请输入关键词")
+        toast(str(R.string.s_0102))
         return
     }
     val query = (if (repo != null) "repo:$repo " else "") + value
-    listing("代码搜索", "/search/code?q=${query.formEncoded()}", "items",
-        empty = if (repo != null) "本仓库默认分支中未找到匹配代码" else "未找到匹配代码") { list, item ->
+    listing(str(R.string.s_0103), "/search/code?q=${query.formEncoded()}", "items",
+        empty = if (repo != null) str(R.string.s_0104) else str(R.string.s_0105)) { list, item ->
         val full = item.optJSONObject("repository")?.text("full_name").orEmpty()
         val path = item.text("path")
         if (!validRepo(full) || path.isBlank()) return@listing
@@ -264,10 +264,10 @@ private fun Community.codeResult(repo: String, path: String) =
         page.section("$repo/$path")
         read(page, { parseSource(GitHub.get(contentsPath(repo, path, null), token)) }) { source ->
             when {
-                source.text == null -> page.message(source.warning ?: "无法显示此文件")
+                source.text == null -> page.message(source.warning ?: str(R.string.s_0106))
                 else -> {
                     page.document(true).text = source.text.take(MD_LIMIT)
-                    if (source.text.length > MD_LIMIT) page.message("仅显示前 96 KB")
+                    if (source.text.length > MD_LIMIT) page.message(str(R.string.s_0107))
                 }
             }
         }

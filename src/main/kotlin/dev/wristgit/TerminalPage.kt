@@ -256,13 +256,13 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                     minimumHeight = dp(if (compact) 49 else 54)
                     setCompoundDrawables(null, icon, null, null)
                     compoundDrawablePadding = dp(3)
-                    contentDescription = item.label + if (pinned) "，已置顶，长按取消" else "，长按置顶"
+                    contentDescription = item.label + if (pinned) str(R.string.s_0724) else str(R.string.s_0725)
                     tap(if (highlighted) selectedFill else surface, 17, item.action)
                     setOnLongClickListener {
                         pins = togglePin(pins, item.id)
                         storage.edit().putString(group, pins.joinToString(",")).apply()
                         android.widget.Toast.makeText(context,
-                            if (pinned) "已取消置顶" else "已置顶 · " + item.label,
+                            if (pinned) str(R.string.s_0726) else str(R.string.s_0727) + item.label,
                             android.widget.Toast.LENGTH_SHORT).show()
                         post {
                             refresh()
@@ -292,15 +292,20 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             val inset = if (round) dp(13) else dp(4)
             setPadding(inset, 0, inset, 0)
             minimumHeight = dp(if (round) 28 else 32)
-            if (back != null) {
-                tap(Color.TRANSPARENT, 18, back)
-                contentDescription = "返回 $title"
-            }
         }
-        val label = text(if (back == null) title else "‹  $title", 14, primaryTextColor, true).apply {
+        if (back != null) {
+            val arrow = text("‹", 17, primaryTextColor, true).apply {
+                gravity = Gravity.CENTER
+                minimumWidth = dp(28)
+                tap(Color.TRANSPARENT, 18, back)
+                contentDescription = str(R.string.s_0728, title)
+            }
+            bar.addView(arrow, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        }
+        val label = text(title, 14, primaryTextColor, true).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
-            setPadding(0, 0, dp(4), 0)
+            setPadding(dp(2), 0, dp(4), 0)
         }
         bar.addView(label, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         if (clock != "off") bar.addView(TextClock(context).apply {
@@ -359,7 +364,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         }
         row.addView(text(value, 12, primaryTextColor).apply { setPadding(0, 0, dp(6), 0) },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        if (action != null) row.addView(text("重试", 12, light, true))
+        if (action != null) row.addView(text(str(R.string.s_0121), 12, light, true))
         rows.addView(row, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(5)
         })
@@ -480,7 +485,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     }
 
     fun darkModeSwitch(onChanged: () -> Unit) {
-        setting("深色模式", checked = !day) {
+        setting(str(R.string.s_0729), checked = !day) {
             prefs.toggleDarkMode()
             onChanged()
         }
@@ -519,7 +524,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             })
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         if (checked != null) {
-            row.contentDescription = title + if (checked) "，开启" else "，关闭"
+            row.contentDescription = title + if (checked) str(R.string.s_0730) else str(R.string.s_0731)
             row.accessibilityDelegate = object : View.AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
                     super.onInitializeAccessibilityNodeInfo(host, info)
@@ -568,7 +573,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             })
-            if (event.isNotBlank()) head.addView(text("on: $event", 11, muted).apply {
+            if (event.isNotBlank()) head.addView(text(str(R.string.diagram_event, event), 11, muted).apply {
                 setPadding(0, dp(2), 0, 0)
             })
             panel.addView(head, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -651,7 +656,8 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                     gravity = Gravity.CENTER_VERTICAL
                     minimumHeight = dp(42)
                     setPadding(dp(8), dp(5), dp(8), dp(5))
-                    contentDescription = name + "，" + runState(job) + if (duration.isNotEmpty()) "，$duration" else ""
+                    contentDescription = if (duration.isNotEmpty()) str(R.string.job_desc_duration, name, runState(job), duration)
+                        else str(R.string.job_desc_short, name, runState(job))
                     background = RippleDrawable(
                         ColorStateList.valueOf((light and 0xffffff) or 0x33000000), null, null
                     )
@@ -699,14 +705,14 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                 setImageResource(icon)
                 if (icon != R.drawable.ic_watch) {
                     val status = icon == R.drawable.ic_issue || icon == R.drawable.ic_pull
-                    setColorFilter(if (day && status && meta.contains("开放中")) 0xff1a7f37.toInt() else secondaryColor)
+                    setColorFilter(if (day && status && meta.contains(str(R.string.s_0173))) 0xff1a7f37.toInt() else secondaryColor)
                 }
             }, LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(9) })
         }
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             if (owner.isNotBlank()) {
-                addView(text(if (saved) "★ 已收藏 · $owner" else owner, 11,
+                addView(text(if (saved) str(R.string.s_0732, owner) else owner, 11,
                     if (saved) accent else secondaryColor, saved).apply {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END

@@ -12,7 +12,7 @@ internal class RunScreen(
 
     // Removing the loading row on refresh invalidates that request, including stale failures.
     private fun <T> read(page: TerminalPage, work: () -> T, show: (T) -> Unit) {
-        val marker = page.loading("正在加载…")
+        val marker = page.loading(str(R.string.s_0642))
         browser.pool.execute {
             val result = runCatching(work)
             activity.runOnUiThread {
@@ -20,7 +20,7 @@ internal class RunScreen(
                 page.removeStatus(marker)
                 result.fold(show) { error ->
                     lateinit var retry: View
-                    retry = page.button("${userMessage(error)} · 重试") {
+                    retry = page.button(str(R.string.s_0111, (userMessage(error)))) {
                         page.removeStatus(retry)
                         read(page, work, show)
                     }
@@ -40,11 +40,11 @@ internal class RunScreen(
     }
 
     /** Run detail with its own refresh; a run opened from any list lands here. */
-    fun detail(run: JSONObject, title: String = "运行 #${run.optInt("run_number")}") {
+    fun detail(run: JSONObject, title: String = str(R.string.s_0643, (run.optInt("run_number")))) {
         browser.open(title) { page ->
             fun refresh() {
                 page.resetBody()
-                page.button("刷新流程图") { refresh() }
+                page.button(str(R.string.s_0644)) { refresh() }
                 diagram(page, run, 1) { artifacts(page, run) }
             }
             refresh()
@@ -53,7 +53,7 @@ internal class RunScreen(
 
     private fun diagram(page: TerminalPage, run: JSONObject, number: Int, after: (() -> Unit)? = null) {
         val attempt = run.optInt("run_attempt", 1).coerceAtLeast(1)
-        page.section("流程图 · 第 $attempt 次尝试")
+        page.section(str(R.string.s_0645, attempt))
         read(page, {
             val result = GitHub.get(runJobsPath(repo, run.getLong("id"), attempt, number), token)
             val jobs = result.getJSONArray("jobs")
@@ -62,17 +62,17 @@ internal class RunScreen(
             val source = if (rows.size > 1 && number == 1 && !more) workflowSource(repo, run, token) else null
             jobGraph(rows, source) to more
         }) { (graph, more) ->
-            if (graph.nodes.isEmpty()) page.message("尚无任务，请稍后刷新")
+            if (graph.nodes.isEmpty()) page.message(str(R.string.s_0646))
             else {
-                page.message(if (!graph.resolved && graph.nodes.size > 1) "依赖未确认 · 点任务看分步日志" else "点任务查看分步日志", 12)
+                page.message(if (!graph.resolved && graph.nodes.size > 1) str(R.string.s_0647) else str(R.string.s_0648), 12)
                 page.jobDiagram(
                     graph,
                     run.text("path").substringAfterLast('/'),
                     run.text("event")
                 ) { job -> jobSteps(job) }
             }
-            if (more) page.button("下一页任务") {
-                browser.open("任务 · 第 ${number + 1} 页") { next -> diagram(next, run, number + 1) }
+            if (more) page.button(str(R.string.s_0649)) {
+                browser.open(str(R.string.s_0650, (number + 1))) { next -> diagram(next, run, number + 1) }
             }
             after?.invoke()
         }
@@ -87,16 +87,16 @@ internal class RunScreen(
             GitHub.get("${repositoryPath(repo)}/actions/runs/$runId/artifacts?per_page=100", token)
                 .optJSONArray("artifacts")
         }) { items ->
-            page.section("产物")
+            page.section(str(R.string.s_0651))
             if (items == null || items.length() == 0) {
-                page.message("暂无产物")
+                page.message(str(R.string.s_0652))
                 return@read
             }
             for (i in 0 until items.length()) {
                 val item = items.optJSONObject(i) ?: continue
                 val request = artifactDownload(item, token) ?: continue
                 val expired = item.optBoolean("expired")
-                val meta = bytesLabel(item.optLong("size_in_bytes", -1)) + if (expired) " · 已过期" else ""
+                val meta = bytesLabel(item.optLong("size_in_bytes", -1)) + if (expired) str(R.string.s_0653) else ""
                 page.setting(request.name, meta, icon = R.drawable.ic_download) {
                     confirmArtifact(request, expired)
                 }
@@ -104,15 +104,15 @@ internal class RunScreen(
         }
     }
 
-    private fun confirmArtifact(request: RelayDownload, expired: Boolean) = browser.open("确认下载") { page ->
-        page.card(request.name, bytesLabel(request.size), "保存到系统下载目录")
-        if (expired) page.message("产物已过期，可能无法下载。", 12)
-        if (GitHub.accelerationEnabled) page.message("经加速线路下载。", 12)
-        page.button(if (GitHub.accelerationEnabled) "经加速线路下载" else "下载产物", primary = true) {
+    private fun confirmArtifact(request: RelayDownload, expired: Boolean) = browser.open(str(R.string.s_0633)) { page ->
+        page.card(request.name, bytesLabel(request.size), str(R.string.s_0634))
+        if (expired) page.message(str(R.string.s_0654), 12)
+        if (GitHub.accelerationEnabled) page.message(str(R.string.s_0655), 12)
+        page.button(if (GitHub.accelerationEnabled) str(R.string.s_0636) else str(R.string.s_0656), primary = true) {
             browser.downloads.startRelay(request)
             browser.back()
         }
-        page.button("取消", action = browser::back)
+        page.button(str(R.string.s_0113), action = browser::back)
     }
 
     /** A job opens on its step list by default; the whole job log stays one tap away. */
@@ -126,11 +126,11 @@ internal class RunScreen(
             lateinit var refresh: () -> Unit
             fun display(current: JSONObject) {
                 page.resetBody()
-                page.actions("完整日志", "刷新", false, { jobLogs(current, null) }) { refresh() }
-                page.section("分步日志")
+                page.actions(str(R.string.s_0657), str(R.string.s_0090), false, { jobLogs(current, null) }) { refresh() }
+                page.section(str(R.string.s_0658))
                 val list = current.optJSONArray("steps")
                 if (list == null || !jobHasSteps(current)) {
-                    page.message("暂无步骤，请刷新")
+                    page.message(str(R.string.s_0659))
                     return
                 }
                 for (i in 0 until list.length()) {
@@ -157,32 +157,32 @@ internal class RunScreen(
             fun refresh() {
                 page.resetBody()
                 if (steps != null && steps.length() > 0) {
-                    if (step == null) page.actions("分步日志", "刷新", false, { jobSteps(job) }, ::refresh)
-                    else page.actions("完整日志", "刷新", false, { jobLogs(job, null) }, ::refresh)
-                } else page.button("刷新日志") { refresh() }
+                    if (step == null) page.actions(str(R.string.s_0658), str(R.string.s_0090), false, { jobSteps(job) }, ::refresh)
+                    else page.actions(str(R.string.s_0657), str(R.string.s_0090), false, { jobLogs(job, null) }, ::refresh)
+                } else page.button(str(R.string.s_0660)) { refresh() }
                 if ((step ?: job).text("conclusion") == "skipped") {
-                    page.message("已跳过，没有日志")
+                    page.message(str(R.string.s_0661))
                     return
                 }
-                if (GitHub.accelerationEnabled) page.message("日志已启用加速线路", 12)
+                if (GitHub.accelerationEnabled) page.message(str(R.string.s_0662), 12)
                 read(page, {
                     GitHub.jobLog(repo, job.getLong("id"), step?.getInt("number"), token)
                 }) { log ->
                     val pages = sourceChunks(log.text)
-                    if (pages.isEmpty()) page.message("暂无输出，完成后可刷新")
+                    if (pages.isEmpty()) page.message(str(R.string.s_0663))
                     else {
                         val label = page.message("", 12) as android.widget.TextView
                         lateinit var output: android.widget.TextView
                         var index = pages.lastIndex
                         fun display(next: Int) {
                             index = next.coerceIn(0, pages.lastIndex)
-                            label.text = "日志 ${index + 1} / ${pages.size}" + if (log.clipped) " · 仅末尾 128 KB" else ""
+                            label.text = str(R.string.s_0664, (index + 1), (pages.size)) + if (log.clipped) str(R.string.s_0665) else ""
                             output.text = pages[index].value
                             page.body.scrollTo(0, 0)
                         }
                         if (pages.size > 1) {
-                            page.actions("上一页", "下一页", false, { display(index - 1) }, { display(index + 1) })
-                            page.actions("首页", "末页", false, { display(0) }, { display(pages.lastIndex) })
+                            page.actions(str(R.string.s_0367), str(R.string.s_0366), false, { display(index - 1) }, { display(index + 1) })
+                            page.actions(str(R.string.s_0666), str(R.string.s_0667), false, { display(0) }, { display(pages.lastIndex) })
                         }
                         output = page.document(true)
                         display(index)

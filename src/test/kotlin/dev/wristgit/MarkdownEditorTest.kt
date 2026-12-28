@@ -5,6 +5,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MarkdownEditorTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun inlineMarkersWrapSelectionAndInsertAtCursor() {
         assertEquals(MarkdownEdit("h**ell**o", 8, 8), applyMarkdown("hello", 1, 4, MarkdownAction.Bold))
         assertEquals(MarkdownEdit("h*ell*o", 6, 6), applyMarkdown("hello", 1, 4, MarkdownAction.Italic))

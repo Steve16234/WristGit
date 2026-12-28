@@ -5,6 +5,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CommunityTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun onlyPublicRepositories() {
         val row = JSONObject().put("full_name", "owner/repo")
         assertNull(publicName(row))

@@ -6,6 +6,10 @@ import org.junit.Test
 import java.util.Base64
 
 class WorkspaceTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun newGistVisibilityAndEdit() {
         val data = gistPayload("note.md", "你好", "notes", false)
         assertFalse(data.getBoolean("public"))

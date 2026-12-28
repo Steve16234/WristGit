@@ -3,7 +3,11 @@ package dev.wristgit
 import org.junit.Assert.*
 import org.junit.Test
 
-class DiscoveryPagesTest {
+class DiscoveryPagesTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun pagesAdvanceAndIgnoreConcurrentLoads() {
         val pages = DiscoveryPages(5)
         assertEquals(1, pages.begin())

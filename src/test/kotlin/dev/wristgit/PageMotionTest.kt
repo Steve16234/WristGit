@@ -5,6 +5,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PageMotionTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun indicatorTracksBothDirectionsAndLongJumps() {
         assertEquals(.5f, tabPosition(0, 1, -96f, 192), .001f)
         assertEquals(1.25f, tabPosition(2, 1, 150f, 200), .001f)

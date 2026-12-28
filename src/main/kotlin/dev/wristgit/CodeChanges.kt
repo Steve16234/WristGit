@@ -14,40 +14,40 @@ internal fun encodePath(path: String): String = path.split('/').joinToString("/"
 /** Reject absolute, empty, traversal and `.git` segments before touching the Contents API. */
 internal fun repoFilePath(path: String): String {
     val value = path.trim()
-    require(value.isNotEmpty()) { "请输入文件路径" }
-    require(value.toByteArray().size <= 400) { "文件路径过长" }
-    require(!value.startsWith("/") && !value.endsWith("/")) { "路径不能以 / 开头或结尾" }
-    require(value.none { it.isISOControl() || it == '\\' }) { "路径包含无效字符" }
+    require(value.isNotEmpty()) { str(R.string.s_0018) }
+    require(value.toByteArray().size <= 400) { str(R.string.s_0019) }
+    require(!value.startsWith("/") && !value.endsWith("/")) { str(R.string.s_0020) }
+    require(value.none { it.isISOControl() || it == '\\' }) { str(R.string.s_0021) }
     val segments = value.split('/')
-    require(segments.none { it.isEmpty() || it == "." || it == ".." || it == ".git" }) { "路径包含无效目录" }
-    require(segments.none { it.toByteArray().size > 255 }) { "文件名过长" }
+    require(segments.none { it.isEmpty() || it == "." || it == ".." || it == ".git" }) { str(R.string.s_0022) }
+    require(segments.none { it.toByteArray().size > 255 }) { str(R.string.s_0023) }
     return value
 }
 
 /** Git branch names cannot contain whitespace, control or the ref-format meta characters. */
 internal fun validBranchName(name: String): String {
     val value = name.trim()
-    require(value.isNotEmpty() && value.length <= 100) { "请输入 1–100 字符的分支名" }
-    require(value.none { it.isWhitespace() || it.isISOControl() || it in "~^:?*[\\" }) { "分支名包含无效字符" }
+    require(value.isNotEmpty() && value.length <= 100) { str(R.string.s_0024) }
+    require(value.none { it.isWhitespace() || it.isISOControl() || it in "~^:?*[\\" }) { str(R.string.s_0025) }
     require(!value.startsWith("/") && !value.endsWith("/") && !value.startsWith(".") &&
-        !value.startsWith("-") && !value.endsWith(".") && !value.endsWith(".lock")) { "分支名格式无效" }
-    require(".." !in value && "//" !in value && "@{" !in value && value != "@") { "分支名格式无效" }
-    require(value.split('/').none { it.isEmpty() || it.startsWith(".") || it.endsWith(".lock") }) { "分支名格式无效" }
+        !value.startsWith("-") && !value.endsWith(".") && !value.endsWith(".lock")) { str(R.string.s_0026) }
+    require(".." !in value && "//" !in value && "@{" !in value && value != "@") { str(R.string.s_0026) }
+    require(value.split('/').none { it.isEmpty() || it.startsWith(".") || it.endsWith(".lock") }) { str(R.string.s_0026) }
     return value
 }
 
 internal fun commitMessage(value: String): String {
     val message = value.trim()
-    require(message.isNotEmpty()) { "请填写提交说明" }
-    require(message.length <= 100 && message.none { it.isISOControl() }) { "提交说明请控制在 100 字符内且不要换行" }
+    require(message.isNotEmpty()) { str(R.string.s_0027) }
+    require(message.length <= 100 && message.none { it.isISOControl() }) { str(R.string.s_0028) }
     return message
 }
 
 @OptIn(ExperimentalEncodingApi::class)
 internal fun fileCommitPayload(message: String, content: String, sha: String?, branch: String? = null): JSONObject {
     val text = commitMessage(message)
-    require(content.toByteArray().size <= MD_LIMIT) { "文件内容不能超过 96 KB" }
-    require(sha == null || HASH.matches(sha)) { "无法核对文件版本" }
+    require(content.toByteArray().size <= MD_LIMIT) { str(R.string.s_0029) }
+    require(sha == null || HASH.matches(sha)) { str(R.string.s_0030) }
     return JSONObject().put("message", text)
         .put("content", Base64.Default.encode(content.toByteArray()))
         .apply {
@@ -58,13 +58,13 @@ internal fun fileCommitPayload(message: String, content: String, sha: String?, b
 
 internal fun fileDeletePayload(message: String, sha: String, branch: String? = null): JSONObject {
     val text = commitMessage(message)
-    require(HASH.matches(sha)) { "无法核对文件版本" }
+    require(HASH.matches(sha)) { str(R.string.s_0030) }
     return JSONObject().put("message", text).put("sha", sha)
         .apply { if (branch != null) put("branch", validBranchName(branch)) }
 }
 
 internal fun newBranchPayload(name: String, sha: String): JSONObject {
-    require(HASH.matches(sha)) { "无法读取基准分支版本，请刷新后重试" }
+    require(HASH.matches(sha)) { str(R.string.s_0031) }
     return JSONObject().put("ref", "refs/heads/" + validBranchName(name)).put("sha", sha)
 }
 

@@ -5,6 +5,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RelayDownloadsTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun relayAllowsOnlyGithubHosts() {
         for (host in listOf("api.github.com", "github.com", "avatars.githubusercontent.com",
             "release-assets.githubusercontent.com", "raw.githubusercontent.com", "codeload.github.com",

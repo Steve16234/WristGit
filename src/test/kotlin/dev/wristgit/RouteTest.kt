@@ -4,6 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RouteTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun enabledPrefersDirectAndOnlyRetriesReads() {
         val health = RouteHealth(clock = { 1_000L })
         assertEquals(listOf(Route.DIRECT, Route.RELAY), health.plan("api.github.com", retryable = true))

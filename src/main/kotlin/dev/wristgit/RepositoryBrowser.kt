@@ -44,7 +44,7 @@ internal class RepositoryBrowser(
     private fun <T> load(page: TerminalPage, request: () -> T,
                          onNotFound: (() -> Unit)? = null, show: (T) -> Unit) {
         val id = ++generation
-        val status = page.loading("加载中…")
+        val status = page.loading(str(R.string.s_0108))
         pool.execute {
             val result = runCatching(request)
             activity.runOnUiThread {
@@ -52,11 +52,11 @@ internal class RepositoryBrowser(
                 page.removeStatus(status)
                 result.fold(show) { error ->
                     when {
-                        error is GitHub.Unauthorized -> page.card("登录已失效", "点此重新登录") {
+                        error is GitHub.Unauthorized -> page.card(str(R.string.s_0109), str(R.string.s_0110)) {
                             unauthorized(page)
                         }
                         error is GitHub.NotFound && onNotFound != null -> onNotFound()
-                        else -> page.card("加载失败 · 重试", errorHint(error)) {
+                        else -> page.card(str(R.string.s_0584), errorHint(error)) {
                             page.resetBody()
                             load(page, request, onNotFound, show)
                         }
@@ -66,28 +66,28 @@ internal class RepositoryBrowser(
         }
     }
 
-    fun actions(repo: String, token: String, login: String) = open("Actions") { page ->
+    fun actions(repo: String, token: String, login: String) = open(str(R.string.nav_actions)) { page ->
         val root = repositoryPath(repo)
         fun display(number: Int, notice: String = "") {
             page.resetBody()
             if (notice.isNotEmpty()) page.message(notice, highlight = true)
-            if (token.isNotBlank()) page.actions("运行工作流", "刷新", primary = {
+            if (token.isNotBlank()) page.actions(str(R.string.s_0585), str(R.string.s_0090), primary = {
                 workflows(repo, token, login) { last -> display(1, last) }
             }, secondary = { display(number) })
             load(page, {
                 GitHub.get("$root/actions/runs?per_page=$PAGE_SIZE&page=$number", token)
                     .getJSONArray("workflow_runs")
             }) { rows ->
-                page.section("全部运行 · $repo")
-                if (rows.length() == 0) page.message("暂无运行记录")
+                page.section(str(R.string.s_0586, repo))
+                if (rows.length() == 0) page.message(str(R.string.s_0587))
                 val screen = RunScreen(this, repo, token)
                 for (i in 0 until rows.length()) {
                     val run = rows.getJSONObject(i)
                     val time = beijingStamp(run.text("created_at"))
-                    screen.entry(page, run, if (time.isEmpty()) "" else "$time UTC+8")
+                    screen.entry(page, run, if (time.isEmpty()) "" else str(R.string.time_utc8, time))
                 }
                 paging(page, number, rows.length()) { display(it) }
-                if (token.isBlank()) page.button("刷新") { display(number) }
+                if (token.isBlank()) page.button(str(R.string.s_0090)) { display(number) }
             }
         }
         display(1)
@@ -95,15 +95,15 @@ internal class RepositoryBrowser(
 
     /** Manual dispatch: pick an active workflow, then the form replaces this page. */
     private fun workflows(repo: String, token: String, login: String, done: (String) -> Unit) {
-        open("运行工作流") { page ->
+        open(str(R.string.s_0585)) { page ->
             load(page, {
                 GitHub.get("${repositoryPath(repo)}/actions/workflows?per_page=$PAGE_SIZE", token)
                     .getJSONArray("workflows")
             }) { items ->
-                page.section("支持手动运行 · $repo")
+                page.section(str(R.string.s_0588, repo))
                 val active = (0 until items.length()).map { items.getJSONObject(it) }
                     .filter { it.optString("state") == "active" }
-                if (active.isEmpty()) page.message("没有已启用的工作流")
+                if (active.isEmpty()) page.message(str(R.string.s_0589))
                 for (item in active) {
                     val name = item.getString("name")
                     val file = item.getString("path").substringAfterLast('/')
@@ -124,18 +124,18 @@ internal class RepositoryBrowser(
         page.resetBody()
         load(page, {
             val info = GitHub.get("/repos/$repo", token)
-            if (info.optBoolean("private", true)) throw IOException("仅支持公开仓库")
+            if (info.optBoolean("private", true)) throw IOException(str(R.string.s_0218))
             info.getString("default_branch")
         }) { default ->
             page.section(file)
             val ref = android.widget.EditText(activity).apply {
                 setSingleLine()
                 setText(default)
-                hint = "分支或标签"
+                hint = str(R.string.s_0590)
             }
             page.input(ref)
-            page.button("选择分支") {
-                open("选择分支") { picker ->
+            page.button(str(R.string.s_0591)) {
+                open(str(R.string.s_0591)) { picker ->
                     fun display(number: Int) {
                         picker.resetBody()
                         load(picker, { api.branches(number) }) { names ->
@@ -149,19 +149,19 @@ internal class RepositoryBrowser(
                     display(1)
                 }
             }
-            page.section("输入参数 · 可选")
+            page.section(str(R.string.s_0592))
             val params = android.widget.EditText(activity).apply {
-                hint = "每行一个，例如 mode=debug"
+                hint = str(R.string.s_0593)
                 minLines = 2
                 maxLines = 6
                 inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             }
             page.input(params)
-            page.message("仅支持 workflow_dispatch。留空使用默认参数，请勿输入密钥。")
+            page.message(str(R.string.s_0594))
             var sent = false
-            page.button("确认运行", primary = true) {
+            page.button(str(R.string.s_0595), primary = true) {
                 if (ref.text.isBlank()) {
-                    ref.error = "请输入分支或标签"
+                    ref.error = str(R.string.s_0596)
                     return@button
                 }
                 val payload = try {
@@ -171,24 +171,24 @@ internal class RepositoryBrowser(
                     return@button
                 }
                 val dialog = android.app.AlertDialog.Builder(activity)
-                    .setTitle("运行工作流？")
-                    .setMessage("$repo\n$name · $file\n分支或标签：${payload.getString("ref")}\n账号：$login\n可能触发发布或部署。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("运行") { _, _ ->
+                    .setTitle(str(R.string.s_0597))
+                    .setMessage(str(R.string.s_0598, repo, name, file, (payload.getString("ref")), login))
+                    .setNegativeButton(str(R.string.s_0113), null)
+                    .setPositiveButton(str(R.string.s_0599)) { _, _ ->
                         if (sent) return@setPositiveButton
                         sent = true
                         val id = ++generation
                         page.resetBody()
-                        page.loading("正在提交…")
+                        page.loading(str(R.string.s_0600))
                         pool.execute {
                             val result = runCatching { GitHub.dispatch("$path/dispatches", token, payload) }
                             activity.runOnUiThread {
                                 if (activity.isDestroyed || activity.isFinishing || generation != id) return@runOnUiThread
                                 val error = result.exceptionOrNull()
                                 runs(when (error) {
-                                    null -> "已提交，记录可能稍后出现"
+                                    null -> str(R.string.s_0601)
                                     is DispatchRejected -> error.message.orEmpty()
-                                    else -> "结果未知，请先刷新记录，避免重复运行"
+                                    else -> str(R.string.s_0602)
                                 })
                             }
                         }
@@ -198,41 +198,41 @@ internal class RepositoryBrowser(
                 }
                 dialog.show()
             }
-            page.button("返回运行列表") { runs("") }
+            page.button(str(R.string.s_0603)) { runs("") }
         }
     }
 
 
-    fun readme(source: SourceFile? = null) = open("README") { page ->
+    fun readme(source: SourceFile? = null) = open(str(R.string.section_readme)) { page ->
         if (source != null) file(page, source) else load(page, api::readme, onNotFound = {
-            page.message("此仓库暂无可访问的 README")
+            page.message(str(R.string.s_0282))
         }) { file(page, it) }
     }
 
     fun directory(path: String = "", ref: String? = null) {
-        open(path.substringAfterLast('/').ifEmpty { "浏览代码" }) { page ->
+        open(path.substringAfterLast('/').ifEmpty { str(R.string.s_0604) }) { page ->
             load(page, { api.directory(path, ref) }) { entries ->
                 fun display(start: Int, query: String = "", editing: Boolean = false) {
                     page.resetBody()
                     if (editing) {
-                        page.section("筛选当前目录")
+                        page.section(str(R.string.s_0605))
                         val field = android.widget.EditText(activity).apply {
                             setSingleLine()
-                            hint = "文件或文件夹名称"
+                            hint = str(R.string.s_0606)
                             setText(query)
                             setSelection(length())
                         }
                         page.input(field)
-                        page.actions("筛选", "取消", primary = {
+                        page.actions(str(R.string.s_0607), str(R.string.s_0113), primary = {
                             display(0, field.text.toString().trim())
                         }, secondary = { display(start, query) })
                         return
                     }
                     if (path.isEmpty()) {
-                        page.setting("切换分支", ref ?: "默认分支", icon = R.drawable.ic_repo) { branches() }
+                        page.setting(str(R.string.s_0608), ref ?: str(R.string.s_0046), icon = R.drawable.ic_repo) { branches() }
                     } else page.section(path)
                     if (api.token.isNotBlank()) {
-                        page.button("新建文件") {
+                        page.button(str(R.string.s_0032)) {
                             val dir = path.trimEnd('/')
                             social.fileEditor(api.repo, ref, "", null,
                                 if (dir.isEmpty()) "" else "$dir/", creating = true)
@@ -241,12 +241,12 @@ internal class RepositoryBrowser(
                     val matches = if (query.isEmpty()) entries else entries.filter {
                         it.name.contains(query, ignoreCase = true)
                     }
-                    if (entries.isEmpty()) page.message("空目录")
+                    if (entries.isEmpty()) page.message(str(R.string.s_0609))
                     else if (query.isEmpty()) {
-                        page.setting("筛选名称", "共 ${entries.size} 项") { display(start, query, true) }
+                        page.setting(str(R.string.s_0610), str(R.string.s_0611, (entries.size))) { display(start, query, true) }
                     } else {
-                        page.setting("匹配 ${matches.size} 项 · 修改", query) { display(start, query, true) }
-                        page.button("清除筛选") { display(0) }
+                        page.setting(str(R.string.s_0612, (matches.size)), query) { display(start, query, true) }
+                        page.button(str(R.string.s_0613)) { display(0) }
                     }
                     if (matches.size > PAGE_SIZE) {
                         page.section("${start + 1}–${minOf(start + PAGE_SIZE, matches.size)} / ${matches.size}")
@@ -262,9 +262,9 @@ internal class RepositoryBrowser(
                             }
                         }
                     }
-                    if (entries.size >= 1000) page.message("GitHub 目录接口最多返回 1000 项")
-                    if (start + PAGE_SIZE < matches.size) page.button("下一页") { display(start + PAGE_SIZE, query) }
-                    if (start > 0) page.button("上一页") { display(start - PAGE_SIZE, query) }
+                    if (entries.size >= 1000) page.message(str(R.string.s_0614))
+                    if (start + PAGE_SIZE < matches.size) page.button(str(R.string.s_0366)) { display(start + PAGE_SIZE, query) }
+                    if (start > 0) page.button(str(R.string.s_0367)) { display(start - PAGE_SIZE, query) }
                 }
                 display(0)
             }
@@ -272,11 +272,11 @@ internal class RepositoryBrowser(
     }
 
     private fun branches() {
-        open("选择分支") { page ->
+        open(str(R.string.s_0591)) { page ->
             fun display(number: Int) {
                 page.resetBody()
                 load(page, { api.branches(number) }) { names ->
-                    if (names.isEmpty()) page.message("没有更多分支")
+                    if (names.isEmpty()) page.message(str(R.string.s_0062))
                     for (name in names) page.setting(name) { directory(ref = name) }
                     paging(page, number, names.size, ::display)
                 }
@@ -286,8 +286,8 @@ internal class RepositoryBrowser(
     }
 
     fun paging(page: TerminalPage, number: Int, count: Int, display: (Int) -> Unit) {
-        if (count == PAGE_SIZE) page.button("下一页") { display(number + 1) }
-        if (number > 1) page.button("上一页") { display(number - 1) }
+        if (count == PAGE_SIZE) page.button(str(R.string.s_0366)) { display(number + 1) }
+        if (number > 1) page.button(str(R.string.s_0367)) { display(number - 1) }
     }
 
     private fun file(page: TerminalPage, source: SourceFile, ref: String? = null) {
@@ -300,38 +300,38 @@ internal class RepositoryBrowser(
             generation++
             page.resetBody()
             page.section(entry.name + " · " + bytesLabel(entry.size))
-            if (download.valid()) page.button("下载文件") { confirm(download) }
-            else page.message("此文件没有公开下载链接")
+            if (download.valid()) page.button(str(R.string.s_0615)) { confirm(download) }
+            else page.message(str(R.string.s_0616))
             if (api.token.isNotBlank() && content != null && entry.size <= MD_LIMIT) {
-                page.button("编辑文件") {
+                page.button(str(R.string.s_0033)) {
                     social.fileEditor(api.repo, ref, content, source.sha, entry.path, creating = false)
                 }
-                page.button("删除文件") { social.deleteFile(api.repo, entry.path, ref, source.sha) }
+                page.button(str(R.string.s_0052)) { social.deleteFile(api.repo, entry.path, ref, source.sha) }
             }
             if (content.isNullOrEmpty()) {
-                page.message(source.warning ?: "空文件")
+                page.message(source.warning ?: str(R.string.s_0617))
                 return
             }
             if (canRender) {
-                page.button(if (preview) "查看源码" else "Markdown 预览") { display(!preview) }
-            } else if (source.markdown) page.message("超过 96 KB，仅显示源码")
+                page.button(if (preview) str(R.string.s_0618) else str(R.string.s_0619)) { display(!preview) }
+            } else if (source.markdown) page.message(str(R.string.s_0620))
             if (preview) {
                 markdown(page, content, entry.url.takeIf { download.valid() })
                 return
             }
             val chunk = chunks[index]
-            page.button(if (numbers) "隐藏行号" else "显示行号") { display(false, index, !numbers) }
-            page.section("第 ${index + 1} / ${chunks.size} 页")
+            page.button(if (numbers) str(R.string.s_0621) else str(R.string.s_0622)) { display(false, index, !numbers) }
+            page.section(str(R.string.s_0623, (index + 1), (chunks.size)))
             page.document(true).text = sourceText(chunk, numbers, accent)
-            if (index < chunks.lastIndex) page.button("下一页") { display(false, index + 1, numbers) }
-            if (index > 0) page.button("上一页") { display(false, index - 1, numbers) }
+            if (index < chunks.lastIndex) page.button(str(R.string.s_0366)) { display(false, index + 1, numbers) }
+            if (index > 0) page.button(str(R.string.s_0367)) { display(false, index - 1, numbers) }
         }
         display(canRender)
     }
 
     private fun markdown(page: TerminalPage, text: String, base: String? = null) {
         if (text.isBlank()) {
-            page.message("暂无正文")
+            page.message(str(R.string.s_0178))
             return
         }
         val renderer = markdownRenderer(activity, base, accent)
@@ -355,14 +355,14 @@ internal class RepositoryBrowser(
     }
 
     fun releases() {
-        open("Releases") { page ->
+        open(str(R.string.nav_releases)) { page ->
             fun display(number: Int) {
                 page.resetBody()
                 load(page, { api.releases(number) }) { releases ->
-                    if (releases.isEmpty()) page.message(if (number == 1) "暂无发布版本" else "没有更多版本")
+                    if (releases.isEmpty()) page.message(if (number == 1) str(R.string.s_0624) else str(R.string.s_0625))
                     for (item in releases) {
-                        val type = if (item.prerelease) "预发布" else "正式版"
-                        page.card(item.name, item.tag + " · " + item.date, "$type · ${item.assets.size} 个附件") {
+                        val type = if (item.prerelease) str(R.string.s_0626) else str(R.string.s_0627)
+                        page.card(item.name, item.tag + " · " + item.date, str(R.string.s_0628, type, (item.assets.size))) {
                             release(item)
                         }
                     }
@@ -375,48 +375,48 @@ internal class RepositoryBrowser(
 
     private fun release(item: Release) = open(item.tag) { page ->
         page.card(item.name, item.date)
-        page.section("发布附件")
-        if (item.assets.isEmpty()) page.message("此版本未上传附件")
+        page.section(str(R.string.s_0629))
+        if (item.assets.isEmpty()) page.message(str(R.string.s_0630))
         for (asset in item.assets) {
             page.setting(asset.name, bytesLabel(asset.size), icon = R.drawable.ic_download) { confirm(asset) }
         }
-        if (item.archives.isNotEmpty()) page.section("源码压缩包")
+        if (item.archives.isNotEmpty()) page.section(str(R.string.s_0631))
         for (archive in item.archives) {
             page.setting(archive.name, icon = R.drawable.ic_download) { confirm(archive) }
         }
-        page.section("版本说明")
+        page.section(str(R.string.s_0632))
         markdown(page, item.notes)
     }
 
-    private fun confirm(download: Download) = open("确认下载") { page ->
-        page.card(download.filename(), bytesLabel(download.size), "保存到系统下载目录")
+    private fun confirm(download: Download) = open(str(R.string.s_0633)) { page ->
+        page.card(download.filename(), bytesLabel(download.size), str(R.string.s_0634))
         if (download.valid()) {
             if (GitHub.accelerationEnabled) {
-                page.message("经加速线路下载，保存到系统下载目录；也可改用系统网络。", 12)
-                page.button("经加速线路下载", primary = true) {
+                page.message(str(R.string.s_0635), 12)
+                page.button(str(R.string.s_0636), primary = true) {
                     downloads.startRelay(RelayDownload(download.name, download.url, api.token, download.size))
                     back()
                 }
-                page.button("使用系统网络下载") {
+                page.button(str(R.string.s_0637)) {
                     downloads.start(download)
                     back()
                 }
             } else {
-                page.button("开始下载", primary = true) {
+                page.button(str(R.string.s_0638), primary = true) {
                     downloads.start(download)
                     back()
                 }
             }
-        } else page.message("仅支持公开 GitHub 下载链接")
-        page.button("取消", action = ::back)
+        } else page.message(str(R.string.s_0639))
+        page.button(str(R.string.s_0113), action = ::back)
     }
 
-    fun tasks() = open("下载管理") { page ->
+    fun tasks() = open(str(R.string.s_0361)) { page ->
         fun refresh() {
             page.resetBody()
             load(page, downloads::recent) { items ->
-                page.button("刷新进度", action = ::refresh)
-                if (items.isEmpty()) page.message("暂无下载任务")
+                page.button(str(R.string.s_0640), action = ::refresh)
+                if (items.isEmpty()) page.message(str(R.string.s_0641))
                 for ((title, state) in items) page.card(title, state)
                 if (downloads.active()) page.postDelayed({ if (page.isAttachedToWindow) refresh() }, 1500)
             }

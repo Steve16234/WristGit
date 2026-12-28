@@ -8,6 +8,10 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 class ErrorsTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun mapsNetworkFailuresToChineseHints() {
         assertEquals("无法连接网络，请检查网络后重试", userMessage(UnknownHostException("api.github.com")))
         assertEquals("请求超时，请稍后重试", userMessage(SocketTimeoutException("timeout")))

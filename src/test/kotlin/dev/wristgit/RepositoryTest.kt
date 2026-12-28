@@ -6,6 +6,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RepositoryTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun pathAndBranchAreEncodedSeparately() {
         assertEquals("/repos/a/b/contents/x%20y/a%23%2B.kt?ref=fix%2Fone",
             contentsPath("a/b", "x y/a#+.kt", "fix/one"))

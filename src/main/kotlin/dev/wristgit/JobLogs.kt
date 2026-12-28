@@ -34,7 +34,7 @@ internal fun readLog(input: InputStream, capacity: Int = 128 * 1024): JobLog {
         val count = input.read(bytes, offset, capacity - offset)
         if (count < 0) break
         total += count
-        if (total > 12 * 1024 * 1024) throw LogRejected("日志超过 12 MB，请分步骤查看")
+        if (total > 12 * 1024 * 1024) throw LogRejected(str(R.string.s_0308))
     }
     val start = total % capacity
     val clipped = total > capacity
@@ -61,7 +61,7 @@ internal fun fetchJobLog(route: RelayState, path: String, token: String): JobLog
             failure = e
         }
     }
-    throw failure ?: IOException("暂时无法读取日志，请稍后重试")
+    throw failure ?: IOException(str(R.string.s_0309))
 }
 
 internal fun requestJobLog(path: String, token: String, open: (URL) -> RoutedConnection): JobLog {
@@ -76,19 +76,19 @@ internal fun requestJobLog(path: String, token: String, open: (URL) -> RoutedCon
             if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer $token")
             when (responseCode) {
                 200 -> return inputStream.use { readLog(it) }
-                302 -> getHeaderField("Location") ?: throw LogRejected("未收到日志地址")
-                401, 403 -> throw LogRejected("请登录并检查 Actions 读取权限")
-                404, 410 -> throw LogRejected("日志尚未生成、已过期或无权访问")
-                else -> throw LogRejected("暂时无法读取日志，请稍后重试")
+                302 -> getHeaderField("Location") ?: throw LogRejected(str(R.string.s_0310))
+                401, 403 -> throw LogRejected(str(R.string.s_0311))
+                404, 410 -> throw LogRejected(str(R.string.s_0312))
+                else -> throw LogRejected(str(R.string.s_0309))
             }
         }
     }
-    if (!trustedLogUrl(location)) throw LogRejected("无法验证日志下载地址")
+    if (!trustedLogUrl(location)) throw LogRejected(str(R.string.s_0313))
     // Signed storage links are short lived. Do not forward the GitHub token or follow further redirects.
     val handle = try {
         open(URL(location))
     } catch (_: IOException) {
-        throw IOException("无法建立日志连接，请检查网络和线路配置")
+        throw IOException(str(R.string.s_0314))
     }
     return handle.use {
         val download = handle.connection
@@ -97,13 +97,13 @@ internal fun requestJobLog(path: String, token: String, open: (URL) -> RoutedCon
             download.useCaches = false
             download.connectTimeout = 9000
             download.readTimeout = 15000
-            if (download.responseCode != 200) throw IOException("临时链接不可用")
+            if (download.responseCode != 200) throw IOException(str(R.string.s_0315))
             download.inputStream.use { stream -> readLog(stream) }
         } catch (error: LogRejected) {
             throw error
         } catch (error: IOException) {
             // Never display the signed storage URL embedded in transport exceptions.
-            throw IOException(handle.relayFailure ?: "日志下载失败，请刷新重试")
+            throw IOException(handle.relayFailure ?: str(R.string.s_0316))
         }
     }
 }

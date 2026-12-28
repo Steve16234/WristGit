@@ -24,7 +24,7 @@ internal class Community(
     fun <T> read(page: TerminalPage, fetch: () -> T, show: (T) -> Unit) {
         val id = (versions[page] ?: 0) + 1
         versions[page] = id
-        val status = page.loading("加载中…")
+        val status = page.loading(str(R.string.s_0108))
         failures.remove(page)?.let { page.removeStatus(it) }
         browser.pool.execute {
             val result = runCatching(fetch)
@@ -33,10 +33,10 @@ internal class Community(
                 page.removeStatus(status)
                 result.fold(show) { error ->
                     if (error is GitHub.Unauthorized) {
-                        page.card("登录已失效", "点此重新登录") { unauthorized(page) }
+                        page.card(str(R.string.s_0109), str(R.string.s_0110)) { unauthorized(page) }
                     } else {
                         lateinit var retry: android.view.View
-                        retry = page.button("${userMessage(error)} · 重试") {
+                        retry = page.button(str(R.string.s_0111, (userMessage(error)))) {
                             page.removeStatus(retry)
                             read(page, fetch, show)
                         }
@@ -52,13 +52,13 @@ internal class Community(
                         done: (String) -> Unit) {
         if (!signedIn) return
         if (writing) {
-            toast("上一项操作正在提交，请稍候")
+            toast(str(R.string.s_0112))
             return
         }
-        val dialog = AlertDialog.Builder(activity).setTitle("$action？")
+        val dialog = AlertDialog.Builder(activity).setTitle(str(R.string.confirm_title, action))
             .setMessage("@$login\n$target")
-            .setNegativeButton("取消", null)
-            .setPositiveButton("确认", null).create()
+            .setNegativeButton(str(R.string.s_0113), null)
+            .setPositiveButton(str(R.string.s_0114), null).create()
         if (Preferences(activity)[Options.secure]) dialog.window?.addFlags(FLAG_SECURE)
         var unconfirmed = false
         dialog.setOnDismissListener { if (unconfirmed) onUnconfirmed?.invoke() }
@@ -77,7 +77,7 @@ internal class Community(
             dialog.setCancelable(false)
             confirmButton.isEnabled = false
             cancelButton.isEnabled = false
-            dialog.setMessage("@$login\n$target\n\n正在提交…")
+            dialog.setMessage(str(R.string.s_0115, login, target))
             browser.pool.execute {
                 val result = runCatching(request)
                 activity.runOnUiThread {
@@ -89,32 +89,32 @@ internal class Community(
                     }
                     result.fold({ response ->
                         if (dialog.isShowing) dialog.dismiss()
-                        toast("已提交 · $action")
+                        toast(str(R.string.s_0116, action))
                         if (browser.contains(page)) done(response)
                     }) { error ->
                         dialog.setCancelable(true)
                         if (error is GitHub.Unauthorized || (error is ChangeFailure && error.code == 401)) {
-                            dialog.setMessage("@$login\n$target\n\n登录已失效，请重新登录")
-                            confirmButton.text = "重新登录"
+                            dialog.setMessage(str(R.string.s_0117, login, target))
+                            confirmButton.text = str(R.string.s_0118)
                             confirmButton.isEnabled = true
                             confirmButton.setOnClickListener {
                                 dialog.dismiss()
                                 unauthorized(page)
                             }
-                            cancelButton.text = "关闭"
+                            cancelButton.text = str(R.string.s_0119)
                             cancelButton.isEnabled = true
                         } else if (definiteFailure(error)) {
-                            dialog.setMessage("@$login\n$target\n\n未提交：${userMessage(error)}")
-                            confirmButton.text = "重试"
+                            dialog.setMessage(str(R.string.s_0120, login, target, (userMessage(error))))
+                            confirmButton.text = str(R.string.s_0121)
                             confirmButton.isEnabled = true
-                            cancelButton.text = "关闭"
+                            cancelButton.text = str(R.string.s_0119)
                             cancelButton.isEnabled = true
                         } else {
                             unconfirmed = true
-                            dialog.setMessage("@$login\n$target\n\n未确认结果：${userMessage(error)}\n请先刷新核对，避免重复操作")
-                            confirmButton.text = "请先核对"
+                            dialog.setMessage(str(R.string.s_0122, login, target, (userMessage(error))))
+                            confirmButton.text = str(R.string.s_0123)
                             confirmButton.isEnabled = false
-                            cancelButton.text = "关闭"
+                            cancelButton.text = str(R.string.s_0119)
                             cancelButton.isEnabled = true
                         }
                     }
@@ -124,7 +124,7 @@ internal class Community(
     }
 
     fun listing(title: String, path: String, key: String? = null, paged: Boolean = true,
-                        empty: String = "暂无内容",
+                        empty: String = str(R.string.s_0124),
                         render: (TerminalPage, JSONObject) -> Unit) = browser.open(title) { page ->
         fun display(number: Int) {
             val url = path + (if ('?' in path) "&" else "?") + "per_page=$PAGE_SIZE&page=$number"
@@ -132,14 +132,14 @@ internal class Community(
                 if (key == null) GitHub.list(url, token) else GitHub.get(url, token).getJSONArray(key)
             }) { rows ->
                 page.resetBody()
-                page.section(if (paged) "$title · 第 $number 页" else title)
+                page.section(if (paged) str(R.string.s_0125, title, number) else title)
                 for (i in 0 until rows.length()) rows.optJSONObject(i)?.let { render(page, it) }
-                if (rows.length() == 0) page.message(if (number == 1) empty else "没有更多内容")
+                if (rows.length() == 0) page.message(if (number == 1) empty else str(R.string.s_0126))
                 if (paged) {
                     val count = if (key == "items" && number * PAGE_SIZE >= 1000) 0 else rows.length()
                     browser.paging(page, number, count, ::display)
                 }
-                page.button("刷新") { display(number) }
+                page.button(str(R.string.s_0090)) { display(number) }
             }
         }
         display(1)
@@ -155,19 +155,19 @@ internal class Community(
         if (user.isNotBlank()) page.setting("@$user", icon = R.drawable.ic_user) { profile(user) }
     }
 
-    fun searchUsers(term: String) = listing("用户搜索 $term", "/search/users?q=" + term.formEncoded(),
-        "items", empty = "未找到匹配用户", render = ::userRow)
+    fun searchUsers(term: String) = listing(str(R.string.s_0127, term), "/search/users?q=" + term.formEncoded(),
+        "items", empty = str(R.string.s_0128), render = ::userRow)
 
-    fun stars(user: String) = listing("GitHub 星标", "/users/${user.formEncoded()}/starred", render = ::repoRow)
+    fun stars(user: String) = listing(str(R.string.s_0129), "/users/${user.formEncoded()}/starred", render = ::repoRow)
 
-    fun myRepositories() = listing("我的仓库", "/user/repos?affiliation=owner&sort=updated", render = ::myRepoRow)
+    fun myRepositories() = listing(str(R.string.s_0130), "/user/repos?affiliation=owner&sort=updated", render = ::myRepoRow)
 
     fun myRepoRow(page: TerminalPage, row: JSONObject) {
         val name = row.text("full_name")
         if (name.isBlank() || runCatching { repositoryPath(name) }.isFailure) return
         val tags = buildList {
-            if (row.optBoolean("fork")) add("Fork")
-            if (row.optBoolean("private")) add("私有")
+            if (row.optBoolean("fork")) add(str(R.string.tag_fork))
+            if (row.optBoolean("private")) add(str(R.string.s_0131))
         }
         val meta = (listOf("★ " + row.optInt("stargazers_count")) + tags).joinToString(" · ")
         page.card(name, row.text("description"), meta) {
@@ -186,22 +186,22 @@ internal class Community(
                     Avatars.bind(avatar, avatarUrl, browser.pool)
                     page.card(row.text("name").ifBlank { "@$user" }, row.text("bio"), row.text("location"))
                     if (signedIn && !user.equals(login, true) && row.optString("type") == "User") {
-                        toggle(page, "/user/following/${user.formEncoded()}", "@$user", "关注", "取消关注")
+                        toggle(page, "/user/following/${user.formEncoded()}", "@$user", str(R.string.s_0132), str(R.string.s_0133))
                     }
                     if (signedIn && user.equals(login, true)) {
-                        page.button("编辑个人资料") { editProfile { display() } }
+                        page.button(str(R.string.s_0134)) { editProfile { display() } }
                     }
-                    page.setting("公开仓库", row.optInt("public_repos").toString()) {
-                        listing("公开仓库", "$path/repos?sort=updated", render = ::repoRow)
+                    page.setting(str(R.string.s_0135), row.optInt("public_repos").toString()) {
+                        listing(str(R.string.s_0135), "$path/repos?sort=updated", render = ::repoRow)
                     }
-                    page.setting("星标仓库") { stars(user) }
-                    page.setting("关注中", row.optInt("following").toString()) {
-                        listing("关注中", "$path/following", render = ::userRow)
+                    page.setting(str(R.string.s_0136)) { stars(user) }
+                    page.setting(str(R.string.s_0137), row.optInt("following").toString()) {
+                        listing(str(R.string.s_0137), "$path/following", render = ::userRow)
                     }
-                    page.setting("粉丝", row.optInt("followers").toString()) {
-                        listing("粉丝", "$path/followers", render = ::userRow)
+                    page.setting(str(R.string.s_0138), row.optInt("followers").toString()) {
+                        listing(str(R.string.s_0138), "$path/followers", render = ::userRow)
                     }
-                    page.button("刷新") { display() }
+                    page.button(str(R.string.s_0090)) { display() }
                 }
             }
             display()
@@ -226,16 +226,16 @@ internal class Community(
                     val state = result.getOrNull()
                     current = state
                     button.text = when {
-                        expired -> "登录已失效 · 重新登录"
+                        expired -> str(R.string.s_0139)
                         state == true -> remove
                         state == false -> add
-                        else -> "$add · 重试查询"
+                        else -> str(R.string.s_0140, add)
                     }
                     button.isEnabled = true
                 }
             }
         }
-        button = page.button("$add …") {
+        button = page.button(str(R.string.more_suffix, add)) {
             if (expired) {
                 unauthorized(page)
                 return@button
@@ -250,15 +250,15 @@ internal class Community(
 
     fun repository(name: String) {
         val path = repositoryPath(name)
-        browser.open("仓库动态") { page ->
+        browser.open(str(R.string.s_0141)) { page ->
             page.section(name)
             if (signedIn) {
-                toggle(page, "/user/starred/$name", name, "★ GitHub 星标", "取消 GitHub 星标")
-                toggle(page, "$path/subscription", name, "订阅仓库", "取消订阅", JSONObject().put("subscribed", true))
-            } else page.message("登录后可星标、订阅和 Fork")
-            page.setting("作者主页", name.substringBefore('/')) { profile(name.substringBefore('/')) }
-            page.setting("提交历史", icon = R.drawable.ic_code) {
-                listing("提交历史", "$path/commits") { list, item ->
+                toggle(page, "/user/starred/$name", name, str(R.string.s_0142), str(R.string.s_0143))
+                toggle(page, "$path/subscription", name, str(R.string.s_0144), str(R.string.s_0145), JSONObject().put("subscribed", true))
+            } else page.message(str(R.string.s_0146))
+            page.setting(str(R.string.s_0147), name.substringBefore('/')) { profile(name.substringBefore('/')) }
+            page.setting(str(R.string.s_0148), icon = R.drawable.ic_code) {
+                listing(str(R.string.s_0148), "$path/commits") { list, item ->
                     val sha = item.optString("sha")
                     val commit = item.optJSONObject("commit") ?: return@listing
                     val author = commit.optJSONObject("author")
@@ -268,38 +268,38 @@ internal class Community(
                     }
                 }
             }
-            page.setting("贡献者") { listing("贡献者", "$path/contributors", render = ::userRow) }
-            page.setting("星标用户") { listing("星标用户", "$path/stargazers", render = ::userRow) }
-            page.setting("Fork 列表") { listing("Fork 列表", "$path/forks", render = ::repoRow) }
-            if (signedIn) page.button("Fork 到我的账号") {
-                confirm(page, "创建 Fork", "$name → @$login", {
+            page.setting(str(R.string.s_0149)) { listing(str(R.string.s_0149), "$path/contributors", render = ::userRow) }
+            page.setting(str(R.string.s_0150)) { listing(str(R.string.s_0150), "$path/stargazers", render = ::userRow) }
+            page.setting(str(R.string.s_0151)) { listing(str(R.string.s_0151), "$path/forks", render = ::repoRow) }
+            if (signedIn) page.button(str(R.string.s_0152)) {
+                confirm(page, str(R.string.s_0153), "$name → @$login", {
                     GitHub.change("$path/forks", token, "POST", JSONObject())
-                }) { page.message("GitHub 正在处理，请稍后查看个人主页") }
+                }) { page.message(str(R.string.s_0154)) }
             }
         }
     }
 
     private fun files(path: String, key: String? = null, paged: Boolean = true) {
-        listing("文件改动", path, key, paged) { page, file ->
+        listing(str(R.string.s_0155), path, key, paged) { page, file ->
             val title = file.optString("filename")
             page.card(title, file.optString("status"), "+${file.optInt("additions")}  −${file.optInt("deletions")}") {
-                browser.open("文件差异") { detail ->
+                browser.open(str(R.string.s_0156)) { detail ->
                     detail.section(title)
                     val patch = file.text("patch")
-                    if (patch.isBlank()) detail.message("GitHub 未提供文本差异")
+                    if (patch.isBlank()) detail.message(str(R.string.s_0157))
                     else {
                         detail.document(true).text = patch.take(MD_LIMIT)
-                        if (patch.length > MD_LIMIT) detail.message("仅显示部分差异")
+                        if (patch.length > MD_LIMIT) detail.message(str(R.string.s_0158))
                     }
                 }
             }
         }
     }
 
-    fun inbox() = browser.open("我的 Issue 和 PR") { page ->
-        for ((label, filter) in listOf("我创建的 Issue" to "is:issue author:@me",
-            "我提交的 PR" to "is:pr author:@me", "分配给我" to "assignee:@me",
-            "等待我审核" to "is:pr review-requested:@me", "提到我" to "mentions:@me")) {
+    fun inbox() = browser.open(str(R.string.s_0159)) { page ->
+        for ((label, filter) in listOf(str(R.string.s_0160) to "is:issue author:@me",
+            str(R.string.s_0161) to "is:pr author:@me", str(R.string.s_0162) to "assignee:@me",
+            str(R.string.s_0163) to "is:pr review-requested:@me", str(R.string.s_0164) to "mentions:@me")) {
             page.setting(label) {
                 val query = "$filter is:open is:public".formEncoded()
                 listing(label, "/search/issues?q=$query&sort=updated", "items") { list, item ->
@@ -314,12 +314,12 @@ internal class Community(
         }
     }
 
-    fun notifications(all: Boolean = false): Unit = browser.open(if (all) "全部通知" else "未读通知") { page ->
+    fun notifications(all: Boolean = false): Unit = browser.open(if (all) str(R.string.s_0165) else str(R.string.s_0166)) { page ->
         fun display(number: Int) {
             read(page, { GitHub.list("/notifications?all=$all&per_page=$PAGE_SIZE&page=$number", token) }) { rows ->
                 page.resetBody()
-                page.button("刷新") { display(1) }
-                if (!all) page.button("查看全部通知") { notifications(true) }
+                page.button(str(R.string.s_0090)) { display(1) }
+                if (!all) page.button(str(R.string.s_0167)) { notifications(true) }
                 var visible = 0
                 for (i in 0 until rows.length()) {
                     val item = rows.getJSONObject(i)
@@ -331,18 +331,18 @@ internal class Community(
                     val target = issueTarget(subject.optString("url"), name)
                     val id = item.optString("id").toLongOrNull() ?: continue
                     visible++
-                    page.card(subject.optString("title"), (if (privateRepo) "私有 · " else "") + name,
-                        (if (item.optBoolean("unread")) "未读 · " else "") + beijingDate(item.optString("updated_at"))) {
+                    page.card(subject.optString("title"), (if (privateRepo) str(R.string.s_0168) else "") + name,
+                        (if (item.optBoolean("unread")) str(R.string.s_0169) else "") + beijingDate(item.optString("updated_at"))) {
                         if (target != null) thread(name, target.first, target.second)
                         else if (privateRepo) privateRepository(name) else visit(name)
                     }
-                    if (item.optBoolean("unread")) page.button("标为已读") {
-                        confirm(page, "标为已读", "$name\n${subject.optString("title")}", {
+                    if (item.optBoolean("unread")) page.button(str(R.string.s_0170)) {
+                        confirm(page, str(R.string.s_0170), "$name\n${subject.optString("title")}", {
                             GitHub.change("/notifications/threads/$id", token, "PATCH")
                         }) { display(number) }
                     }
                 }
-                if (visible == 0) page.message("本页没有通知")
+                if (visible == 0) page.message(str(R.string.s_0171))
                 browser.paging(page, number, rows.length(), ::display)
             }
         }
@@ -362,30 +362,30 @@ internal class Community(
                     val author = item.optJSONObject("user")?.optString("login").orEmpty()
                     val open = item.optString("state") == "open"
                     val merged = item.optBoolean("merged") || item.optJSONObject("pull_request")?.text("merged_at").orEmpty().isNotEmpty()
-                    val state = when { merged -> "已合并"; open -> "开放中"; else -> "已关闭" }
+                    val state = when { merged -> str(R.string.s_0172); open -> str(R.string.s_0173); else -> str(R.string.s_0174) }
                     page.card(item.optString("title"), target, state)
                     val labels = labelNames(item)
-                    if (labels.isNotEmpty()) page.message("标签：" + labels.joinToString("、"), 12)
+                    if (labels.isNotEmpty()) page.message(str(R.string.s_0175) + labels.joinToString(str(R.string.list_separator)), 12)
                     val assigned = assigneeNames(item)
-                    if (assigned.isNotEmpty()) page.message("受派：" + assigned.joinToString(" ") { "@$it" }, 12)
+                    if (assigned.isNotEmpty()) page.message(str(R.string.s_0176) + assigned.joinToString(" ") { "@$it" }, 12)
                     if (author.isNotEmpty()) page.setting("@$author") { profile(author) }
                     if (item.text("body").isNotBlank()) {
-                        page.card("阅读全文", item.text("body")) {
+                        page.card(str(R.string.s_0177), item.text("body")) {
                             browser.article(item.text("title"), item.text("body"))
                         }
-                    } else page.message("暂无正文")
-                    page.setting("讨论", "${item.optInt("comments")} 条评论") {
-                        listing("讨论", "$path/comments") { list, comment ->
-                            val who = comment.optJSONObject("user")?.optString("login") ?: "已注销用户"
+                    } else page.message(str(R.string.s_0178))
+                    page.setting(str(R.string.s_0179), str(R.string.s_0180, (item.optInt("comments")))) {
+                        listing(str(R.string.s_0179), "$path/comments") { list, comment ->
+                            val who = comment.optJSONObject("user")?.optString("login") ?: str(R.string.s_0181)
                             list.card("@$who", comment.text("body"), beijingDate(comment.optString("created_at"))) {
                                 browser.article("@$who", comment.text("body"))
                             }
                         }
                     }
                     if (pull) {
-                        page.setting("文件改动") { files("$itemPath/files") }
-                        page.setting("代码审查") {
-                            listing("代码审查", "$itemPath/reviews") { list, review ->
+                        page.setting(str(R.string.s_0155)) { files("$itemPath/files") }
+                        page.setting(str(R.string.s_0182)) {
+                            listing(str(R.string.s_0182), "$itemPath/reviews") { list, review ->
                                 val who = review.optJSONObject("user")?.optString("login").orEmpty()
                                 list.card("@$who", review.text("body"), review.optString("state")) {
                                     browser.article("@$who", review.text("body"))
@@ -394,22 +394,22 @@ internal class Community(
                         }
                     }
                     if (signedIn) {
-                        page.button("发表评论", primary = true) {
-                            browser.open("发表评论") { editor ->
+                        page.button(str(R.string.s_0183), primary = true) {
+                            browser.open(str(R.string.s_0183)) { editor ->
                                 editor.section(target)
-                                val body = editor.markdownField(browser, "支持 Markdown", title = "编辑评论")
-                                editor.button("发送评论", primary = true) {
+                                val body = editor.markdownField(browser, str(R.string.s_0184), title = str(R.string.s_0185))
+                                editor.button(str(R.string.s_0186), primary = true) {
                                     val value = body.text.toString()
                                     if (value.isBlank()) {
-                                        body.error = "请输入评论"
-                                        toast("请输入评论")
+                                        body.error = str(R.string.s_0187)
+                                        toast(str(R.string.s_0187))
                                     } else {
-                                        confirm(editor, "发送评论", "$target\n$value", {
+                                        confirm(editor, str(R.string.s_0186), "$target\n$value", {
                                             GitHub.change("$path/comments", token, "POST", JSONObject().put("body", value))
                                         }) {
                                             editor.resetBody()
-                                            editor.message("评论已发送")
-                                            editor.button("返回讨论页") { browser.back() }
+                                            editor.message(str(R.string.s_0188))
+                                            editor.button(str(R.string.s_0189)) { browser.back() }
                                             display()
                                         }
                                     }
@@ -417,13 +417,13 @@ internal class Community(
                             }
                         }
                         if (author.equals(login, true)) {
-                            page.button("编辑标题和正文") { editItem(itemPath, target) { display() } }
+                            page.button(str(R.string.s_0190)) { editItem(itemPath, target) { display() } }
                         }
-                        page.button("管理标签") { manageLabels(name, number) }
-                        page.button("管理受派人") { manageAssignees(name, number) }
-                        if (pull && open) page.button("合并 PR") { merge(itemPath, target) { display() } }
+                        page.button(str(R.string.s_0083)) { manageLabels(name, number) }
+                        page.button(str(R.string.s_0091)) { manageAssignees(name, number) }
+                        if (pull && open) page.button(str(R.string.s_0191)) { merge(itemPath, target) { display() } }
                         if (!merged) {
-                            val action = (if (open) "关闭" else "重新打开") + if (pull) " PR" else " Issue"
+                            val action = (if (open) str(R.string.s_0119) else str(R.string.s_0192)) + if (pull) str(R.string.suffix_pr) else str(R.string.suffix_issue)
                             page.button(action) {
                                 confirm(page, action, "$target\n${item.optString("title")}", {
                                     GitHub.change(itemPath, token, "PATCH",
@@ -432,7 +432,7 @@ internal class Community(
                             }
                         }
                     }
-                    page.button("刷新") { display() }
+                    page.button(str(R.string.s_0090)) { display() }
                 }
                 if (cached != null) show(cached) else read(page, { GitHub.get(itemPath, token) }, ::show)
             }
@@ -450,53 +450,53 @@ internal class Community(
         return field
     }
 
-    fun createRepository() = browser.open("新建公开仓库") { page ->
+    fun createRepository() = browser.open(str(R.string.s_0193)) { page ->
         page.section("@$login")
-        val name = page.field("仓库名称")
-        val description = page.field("简介（可选）", true)
-        page.message("新仓库对所有人可见，并自动创建 README。")
-        page.button("创建公开仓库", primary = true) {
+        val name = page.field(str(R.string.s_0194))
+        val description = page.field(str(R.string.s_0195), true)
+        page.message(str(R.string.s_0196))
+        page.button(str(R.string.s_0197), primary = true) {
             val data = try {
                 newRepository(name.text.toString(), description.text.toString())
             } catch (error: IllegalArgumentException) {
                 name.error = error.message
                 return@button
             }
-            confirm(page, "创建公开仓库", "$login/${data.getString("name")}\n所有人均可查看", {
+            confirm(page, str(R.string.s_0197), str(R.string.s_0198, login, (data.getString("name"))), {
                 GitHub.change("/user/repos", token, "POST", data)
             }) { response ->
                 page.resetBody()
-                page.message("公开仓库已创建")
+                page.message(str(R.string.s_0199))
                 runCatching { publicName(JSONObject(response)) }.getOrNull()?.let { repo ->
-                    page.button("打开 $repo") { visit(repo) }
+                    page.button(str(R.string.s_0200, repo)) { visit(repo) }
                 }
             }
         }
     }
 
     private fun merge(path: String, target: String, refresh: () -> Unit) {
-        browser.open("合并 PR") { page ->
+        browser.open(str(R.string.s_0191)) { page ->
             read(page, { GitHub.get(path, token) }) { pr ->
                 val head = pr.optJSONObject("head")
                 val base = pr.optJSONObject("base")
                 val sha = head?.text("sha").orEmpty()
                 if (pr.text("state") != "open" || pr.optBoolean("draft") ||
                     !sha.matches(Regex("[a-fA-F0-9]{40}")) || base == null || head == null) {
-                    page.message("当前 PR 无法合并，请刷新状态")
+                    page.message(str(R.string.s_0201))
                     return@read
                 }
                 val branches = "${head.text("label")} → ${base.text("label")}"
                 page.card(target, branches, sha.take(10))
-                page.message("请先检查文件改动。合并可能触发构建或发布。")
-                for ((method, label) in listOf("merge" to "创建合并提交", "squash" to "压缩合并", "rebase" to "变基合并")) {
+                page.message(str(R.string.s_0202))
+                for ((method, label) in listOf("merge" to str(R.string.s_0203), "squash" to str(R.string.s_0204), "rebase" to str(R.string.s_0205))) {
                     page.button(label) {
                         confirm(page, label, "$target\n$branches\n${sha.take(10)}", {
                             val result = GitHub.change("$path/merge", token, "PUT", mergePayload(sha, method))
-                            if (!JSONObject(result).optBoolean("merged")) throw ChangeFailure("未合并，请检查分支规则", 422)
+                            if (!JSONObject(result).optBoolean("merged")) throw ChangeFailure(str(R.string.s_0206), 422)
                             result
                         }) {
                             page.resetBody()
-                            page.message("已合并")
+                            page.message(str(R.string.s_0172))
                             refresh()
                         }
                     }
@@ -506,23 +506,23 @@ internal class Community(
     }
 
     private fun editItem(path: String, target: String, refresh: () -> Unit) {
-        browser.open("编辑标题和正文") { page ->
+        browser.open(str(R.string.s_0190)) { page ->
             read(page, { GitHub.get(path, token) }) { item ->
                 page.section(target)
-                val title = page.field("标题").apply { setText(item.text("title")) }
-                val body = page.markdownField(browser, "正文（Markdown）", item.text("body"), "编辑正文")
-                page.button("保存修改", primary = true) {
+                val title = page.field(str(R.string.s_0207)).apply { setText(item.text("title")) }
+                val body = page.markdownField(browser, str(R.string.s_0208), item.text("body"), str(R.string.s_0209))
+                page.button(str(R.string.s_0210), primary = true) {
                     val draft = try {
                         IssueDraft(title.text.toString(), body.text.toString()).payload()
                     } catch (error: IllegalArgumentException) {
                         toast(error.message.orEmpty())
                         return@button
                     }
-                    confirm(page, "保存修改", "$target\n${draft.getString("title")}", {
+                    confirm(page, str(R.string.s_0210), "$target\n${draft.getString("title")}", {
                         GitHub.change(path, token, "PATCH", draft)
                     }) {
                         page.resetBody()
-                        page.message("修改已保存")
+                        page.message(str(R.string.s_0211))
                         refresh()
                     }
                 }
@@ -530,16 +530,16 @@ internal class Community(
         }
     }
 
-    fun findThreads(name: String, pull: Boolean) = browser.open(if (pull) "查找 PR" else "查找 Issue") { page ->
-        val input = page.field("标题或正文关键词")
-        page.button("搜索全部状态", primary = true) {
+    fun findThreads(name: String, pull: Boolean) = browser.open(if (pull) str(R.string.s_0212) else str(R.string.s_0213)) { page ->
+        val input = page.field(str(R.string.s_0214))
+        page.button(str(R.string.s_0215), primary = true) {
             val term = input.text.toString().trim()
             val kind = if (pull) "pr" else "issue"
             val q = "repo:$name is:$kind is:public $term".formEncoded()
-            listing("搜索结果", "/search/issues?q=$q&sort=updated", "items") { list, row ->
+            listing(str(R.string.s_0216), "/search/issues?q=$q&sort=updated", "items") { list, row ->
                 if (row.optString("repository_url") != "https://api.github.com/repos/$name") return@listing
                 val number = row.optInt("number")
-                val state = if (row.optString("state") == "open") "开放中" else "已关闭"
+                val state = if (row.optString("state") == "open") str(R.string.s_0173) else str(R.string.s_0174)
                 list.card(row.optString("title"), "#$number · $state") {
                     thread(name, number, row.has("pull_request"), row)
                 }
@@ -548,33 +548,33 @@ internal class Community(
     }
 
 
-    fun createPull(name: String) = browser.open("新建 PR") { page ->
+    fun createPull(name: String) = browser.open(str(R.string.s_0217)) { page ->
         val root = repositoryPath(name)
         read(page, {
             val info = GitHub.get(root, token)
-            if (publicName(info) != name) throw IOException("仅支持公开仓库")
+            if (publicName(info) != name) throw IOException(str(R.string.s_0218))
             info.getString("default_branch")
         }) { default ->
             page.section(name)
-            val title = page.field("PR 标题")
-            val head = page.field("来源分支或 用户:分支")
-            page.section("合并到")
-            val base = page.field("目标分支").apply { setText(default) }
-            val body = page.markdownField(browser, "说明（Markdown，可选）", title = "编辑 PR 说明")
-            page.button("创建 PR", primary = true) {
+            val title = page.field(str(R.string.s_0219))
+            val head = page.field(str(R.string.s_0220))
+            page.section(str(R.string.s_0221))
+            val base = page.field(str(R.string.s_0222)).apply { setText(default) }
+            val body = page.markdownField(browser, str(R.string.s_0223), title = str(R.string.s_0224))
+            page.button(str(R.string.s_0225), primary = true) {
                 val data = try {
                     pullDraft(title.text.toString(), head.text.toString(), base.text.toString(), body.text.toString())
                 } catch (e: IllegalArgumentException) {
                     toast(e.message.orEmpty())
                     return@button
                 }
-                confirm(page, "创建 PR", "$name\n${data.getString("head")} → ${data.getString("base")}\n${data.getString("title")}", {
+                confirm(page, str(R.string.s_0225), "$name\n${data.getString("head")} → ${data.getString("base")}\n${data.getString("title")}", {
                     GitHub.change("$root/pulls", token, "POST", data)
                 }) { response ->
                     page.resetBody()
                     val number = runCatching { JSONObject(response).getInt("number") }.getOrNull()
-                    page.message("PR 已创建")
-                    if (number != null) page.button("查看 PR #$number") { thread(name, number, true) }
+                    page.message(str(R.string.s_0226))
+                    if (number != null) page.button(str(R.string.s_0227, number)) { thread(name, number, true) }
                 }
             }
         }

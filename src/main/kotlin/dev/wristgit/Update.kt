@@ -121,7 +121,7 @@ internal fun latestReleaseUpdate(release: JSONObject, currentVersion: String): U
     val limited = if (notes.length > NOTES_LIMIT) notes.take(NOTES_LIMIT).trimEnd() + "\n…" else notes
     return UpdateInfo(
         version = version,
-        title = release.optString("name").trim().ifEmpty { "WristGit $version" },
+        title = release.optString("name").trim().ifEmpty { str(R.string.update_title, version) },
         notes = limited,
         assetName = asset.optString("name"),
         assetUrl = asset.optString("browser_download_url"),
@@ -146,18 +146,18 @@ internal class UpdateInstaller(private val activity: Activity, private val execu
             val file = fileFor(info)
             val temp = File(dir, file.name + ".part")
             try {
-                if (!dir.exists() && !dir.mkdirs()) throw IOException("无法创建更新目录")
+                if (!dir.exists() && !dir.mkdirs()) throw IOException(str(R.string.s_0733))
                 dir.listFiles()?.forEach { if (it != file && it != temp) it.delete() }
-                if (temp.exists() && !temp.delete()) throw IOException("无法写入更新目录")
+                if (temp.exists() && !temp.delete()) throw IOException(str(R.string.s_0734))
                 val sources = updateDownloadSources(info)
-                if (sources.isEmpty()) throw IOException("没有可用的下载地址")
+                if (sources.isEmpty()) throw IOException(str(R.string.s_0735))
                 var failure: String? = null
                 var saved = false
                 for (source in sources) {
                     try {
                         val length = fetch(source, temp, info.assetSize, onProgress)
-                        if (length <= 0) throw IOException("安装包为空")
-                        if (info.assetSize > 0 && length != info.assetSize) throw IOException("安装包不完整")
+                        if (length <= 0) throw IOException(str(R.string.s_0736))
+                        if (info.assetSize > 0 && length != info.assetSize) throw IOException(str(R.string.s_0737))
                         failure = null
                         saved = true
                         break
@@ -166,9 +166,9 @@ internal class UpdateInstaller(private val activity: Activity, private val execu
                         runCatching { if (temp.exists()) temp.delete() }
                     }
                 }
-                if (!saved) throw IOException(failure ?: "下载失败，请重试")
-                if (file.exists() && !file.delete()) throw IOException("无法保存安装包")
-                if (!temp.renameTo(file)) throw IOException("无法保存安装包")
+                if (!saved) throw IOException(failure ?: str(R.string.s_0738))
+                if (file.exists() && !file.delete()) throw IOException(str(R.string.s_0739))
+                if (!temp.renameTo(file)) throw IOException(str(R.string.s_0739))
                 onResult(file, null)
             } catch (e: Exception) {
                 runCatching { if (temp.exists()) temp.delete() }
@@ -181,7 +181,7 @@ internal class UpdateInstaller(private val activity: Activity, private val execu
     private fun fetch(source: UpdateSource, temp: File, expected: Long,
                       onProgress: (Long, Long) -> Unit): Long {
         if (source.pinned) {
-            val pin = BuiltInUpdate.fingerprint() ?: throw IOException("更新服务器证书未配置")
+            val pin = BuiltInUpdate.fingerprint() ?: throw IOException(str(R.string.s_0740))
             val connection = pinnedConnection(source.url, pin)
             try {
                 return stream(connection, temp, expected, onProgress)
@@ -227,20 +227,20 @@ internal class UpdateInstaller(private val activity: Activity, private val execu
         val uri = runCatching { URI(url) }.getOrNull()
         if (uri == null || uri.scheme != "https" || uri.host != BuiltInUpdate.HOST ||
             uri.port != BuiltInUpdate.PORT || uri.rawUserInfo != null) {
-            throw IOException("更新服务器地址无效")
+            throw IOException(str(R.string.s_0741))
         }
         val expected = pinHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         val trust = object : X509TrustManager {
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
             override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
-                throw CertificateException("客户端证书不受信任")
+                throw CertificateException(str(R.string.s_0551))
             }
             override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
-                val certificate = chain.firstOrNull() ?: throw CertificateException("更新服务器未提供证书")
+                val certificate = chain.firstOrNull() ?: throw CertificateException(str(R.string.s_0742))
                 certificate.checkValidity()
                 val actual = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
                 if (!MessageDigest.isEqual(actual, expected)) {
-                    throw CertificateException("更新服务器证书指纹不匹配")
+                    throw CertificateException(str(R.string.s_0743))
                 }
             }
         }
@@ -264,12 +264,12 @@ internal class UpdateInstaller(private val activity: Activity, private val execu
      */
     fun install(file: File, onMessage: (String) -> Unit, onFinished: (Boolean) -> Unit) {
         if (!file.exists() || file.length() <= 0) {
-            onMessage("安装包不存在，请重新下载")
+            onMessage(str(R.string.s_0744))
             onFinished(false)
             return
         }
         if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
-            onMessage("请先允许“安装未知应用”，返回后再点安装")
+            onMessage(str(R.string.s_0745))
             runCatching {
                 activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + activity.packageName)))
@@ -282,7 +282,7 @@ internal class UpdateInstaller(private val activity: Activity, private val execu
             installer.createSession(PackageInstaller.SessionParams(
                 PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply { setSize(file.length()) })
         } catch (e: Exception) {
-            onMessage("无法开始安装：${userMessage(e)}")
+            onMessage(str(R.string.s_0746, (userMessage(e))))
             onFinished(false)
             return
         }
@@ -299,11 +299,11 @@ internal class UpdateInstaller(private val activity: Activity, private val execu
                         Intent(activity, UpdateInstallReceiver::class.java), flags)
                     session.commit(pending.intentSender)
                 }
-                onMessage("已提交系统安装，请在弹窗中确认")
+                onMessage(str(R.string.s_0385))
                 onFinished(true)
             } catch (e: Exception) {
                 runCatching { installer.abandonSession(sessionId) }
-                onMessage("安装未开始：${userMessage(e)}")
+                onMessage(str(R.string.s_0747, (userMessage(e))))
                 onFinished(false)
             }
         }

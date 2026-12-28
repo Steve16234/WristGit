@@ -11,43 +11,43 @@ import javax.net.ssl.SSLException
  * generic hint instead of the exception message.
  */
 internal fun userMessage(error: Throwable): String {
-    if (error is GitHub.Unauthorized) return "登录已失效，请重新登录"
-    if (error is GitHub.NotFound) return "内容不存在或无权访问"
-    if (error is ChangeFailure) return error.message.orEmpty().ifBlank { "请求未完成，请稍后重试" }
-    if (error is IssueRejected) return error.message.orEmpty().ifBlank { "请求未完成，请稍后重试" }
+    if (error is GitHub.Unauthorized) return str(R.string.s_0228)
+    if (error is GitHub.NotFound) return str(R.string.s_0265)
+    if (error is ChangeFailure) return error.message.orEmpty().ifBlank { str(R.string.s_0266) }
+    if (error is IssueRejected) return error.message.orEmpty().ifBlank { str(R.string.s_0266) }
     return when (error) {
-        is UnknownHostException -> "无法连接网络，请检查网络后重试"
-        is SocketTimeoutException -> "请求超时，请稍后重试"
-        is ConnectException -> "无法连接服务器，请检查网络后重试"
-        is SSLException -> "安全连接失败，请检查系统时间或网络"
+        is UnknownHostException -> str(R.string.s_0267)
+        is SocketTimeoutException -> str(R.string.s_0268)
+        is ConnectException -> str(R.string.s_0269)
+        is SSLException -> str(R.string.s_0270)
         else -> {
             val raw = error.message.orEmpty().trim()
             when {
-                raw.isEmpty() -> "请求失败，请稍后重试"
+                raw.isEmpty() -> str(R.string.s_0271)
                 raw.startsWith("GitHub HTTP ") -> httpMessage(raw.removePrefix("GitHub HTTP ").toIntOrNull())
                 raw.any { it.code in 0x4e00..0x9fff } -> raw
-                else -> "无法完成请求，请检查网络后重试"
+                else -> str(R.string.s_0272)
             }
         }
     }
 }
 
 private fun httpMessage(code: Int?): String = when {
-    code == 401 -> "登录已失效，请重新登录"
-    code == 403 || code == 429 -> "访问受限，请稍后再试"
-    code == 404 -> "内容不存在或无权访问"
-    code == 409 -> "内容已变更，请刷新后重试"
-    code == 422 -> "请求未通过校验，请检查输入"
-    code != null && code in 500..599 -> "GitHub 服务暂时不可用，请稍后重试"
-    code != null -> "请求失败（HTTP $code），请稍后重试"
-    else -> "请求失败，请稍后重试"
+    code == 401 -> str(R.string.s_0228)
+    code == 403 || code == 429 -> str(R.string.s_0273)
+    code == 404 -> str(R.string.s_0265)
+    code == 409 -> str(R.string.s_0274)
+    code == 422 -> str(R.string.s_0275)
+    code != null && code in 500..599 -> str(R.string.s_0276)
+    code != null -> str(R.string.s_0277, code)
+    else -> str(R.string.s_0271)
 }
 
 /** Add a way out when a relay failure is what the user is looking at. */
 internal fun errorHint(error: Throwable): String {
     val reason = userMessage(error)
-    return if (GitHub.accelerationEnabled && error.message.orEmpty().contains("线路"))
-        "$reason\n可在 设置 → GitHub 加速线路 中切换或关闭" else reason
+    return if (GitHub.accelerationEnabled && error.message.orEmpty().contains(str(R.string.s_0278)))
+        str(R.string.s_0279, reason) else reason
 }
 
 /**

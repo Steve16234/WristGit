@@ -5,6 +5,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class IssueApiTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun authenticatedPublicRepoCreatesExactlyOneIssueWithJson() {
         var calls = 0
         val number = publishIssue("owner/project", "token", IssueDraft("  Bug  ", "Hello\n**Markdown**"),

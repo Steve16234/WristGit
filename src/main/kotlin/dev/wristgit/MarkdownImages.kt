@@ -80,10 +80,10 @@ internal class MarkdownImageHandler(
     override fun supportedSchemes(): Collection<String> = listOf("https")
 
     override fun handle(source: String, uri: Uri): ImageItem {
-        val url = markdownImageUrl(null, source) ?: throw IOException("图片地址不受支持")
+        val url = markdownImageUrl(null, source) ?: throw IOException(str(R.string.s_0441))
         val bitmap = imageCache.get(url) ?: decodeImage(readImageBytes(url), maxWidthPx, maxWidthPx * 3)
             ?.also { imageCache.put(url, it) }
-            ?: throw IOException("图片无法解码")
+            ?: throw IOException(str(R.string.s_0442))
         return ImageItem.withResult(BitmapDrawable(resources, bitmap))
     }
 }
@@ -95,23 +95,23 @@ private fun readImageBytes(start: String): ByteArray {
         val (handle, code) = openImageHop(target)
         try {
             if (code in setOf(301, 302, 303, 307, 308)) {
-                val location = handle.connection.getHeaderField("Location") ?: throw IOException("图片地址无效")
+                val location = handle.connection.getHeaderField("Location") ?: throw IOException(str(R.string.s_0443))
                 val next = try { URL(target, location).toString() } catch (_: Exception) {
-                    throw IOException("图片地址无效")
+                    throw IOException(str(R.string.s_0443))
                 }
-                if (hop == MAX_IMAGE_REDIRECTS) throw IOException("重定向次数过多")
-                current = markdownImageUrl(null, next) ?: throw IOException("图片地址不受支持")
+                if (hop == MAX_IMAGE_REDIRECTS) throw IOException(str(R.string.s_0444))
+                current = markdownImageUrl(null, next) ?: throw IOException(str(R.string.s_0441))
                 continue
             }
-            if (code != 200) throw IOException("图片下载失败（HTTP $code）")
-            if (handle.connection.contentLengthLong > MAX_IMAGE_BYTES) throw IOException("图片过大")
+            if (code != 200) throw IOException(str(R.string.s_0445, code))
+            if (handle.connection.contentLengthLong > MAX_IMAGE_BYTES) throw IOException(str(R.string.s_0446))
             val output = ByteArrayOutputStream()
             val buffer = ByteArray(8192)
             handle.connection.inputStream.use { input ->
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    if (output.size() + count > MAX_IMAGE_BYTES) throw IOException("图片过大")
+                    if (output.size() + count > MAX_IMAGE_BYTES) throw IOException(str(R.string.s_0446))
                     output.write(buffer, 0, count)
                 }
             }
@@ -120,7 +120,7 @@ private fun readImageBytes(start: String): ByteArray {
             handle.close()
         }
     }
-    throw IOException("重定向次数过多")
+    throw IOException(str(R.string.s_0444))
 }
 
 private fun openImageHop(target: URL): Pair<RoutedConnection, Int> {
@@ -150,7 +150,7 @@ private fun openImageHop(target: URL): Pair<RoutedConnection, Int> {
                 failure = if (reason != null) IOException(reason, e) else e
             }
         }
-        throw failure ?: IOException("图片加载失败")
+        throw failure ?: IOException(str(R.string.s_0447))
     }
     val connection = target.openConnection() as HttpURLConnection
     configureImageConnection(connection, 6000)

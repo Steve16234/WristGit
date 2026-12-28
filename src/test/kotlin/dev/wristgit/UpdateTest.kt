@@ -6,6 +6,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class UpdateTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     private fun release(
         tag: String,
         assets: List<Pair<String, String>>,

@@ -17,24 +17,24 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 if (confirm != null) {
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     runCatching { context.startActivity(confirm) }.onFailure {
-                        Toast.makeText(context, "无法打开系统安装确认", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, str(R.string.s_0748), Toast.LENGTH_LONG).show()
                     }
                 }
             }
             PackageInstaller.STATUS_SUCCESS ->
-                Toast.makeText(context, "更新已安装，请重新打开应用", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, str(R.string.s_0749), Toast.LENGTH_LONG).show()
             else -> {
                 val detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
                 val reason = when (status) {
-                    PackageInstaller.STATUS_FAILURE_BLOCKED -> "安装被阻止"
-                    PackageInstaller.STATUS_FAILURE_ABORTED -> "安装已取消"
-                    PackageInstaller.STATUS_FAILURE_INVALID -> "安装包无效"
-                    PackageInstaller.STATUS_FAILURE_CONFLICT -> "与已安装版本冲突"
-                    PackageInstaller.STATUS_FAILURE_STORAGE -> "存储空间不足"
-                    PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "与当前系统不兼容"
-                    else -> "安装失败"
+                    PackageInstaller.STATUS_FAILURE_BLOCKED -> str(R.string.s_0750)
+                    PackageInstaller.STATUS_FAILURE_ABORTED -> str(R.string.s_0751)
+                    PackageInstaller.STATUS_FAILURE_INVALID -> str(R.string.s_0752)
+                    PackageInstaller.STATUS_FAILURE_CONFLICT -> str(R.string.s_0753)
+                    PackageInstaller.STATUS_FAILURE_STORAGE -> str(R.string.s_0263)
+                    PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> str(R.string.s_0754)
+                    else -> str(R.string.s_0755)
                 }
-                Toast.makeText(context, if (detail.isBlank()) reason else "$reason：$detail",
+                Toast.makeText(context, if (detail.isBlank()) reason else str(R.string.reason_with_detail, reason, detail),
                     Toast.LENGTH_LONG).show()
             }
         }

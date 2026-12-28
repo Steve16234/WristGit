@@ -77,9 +77,9 @@ internal fun durationLabel(millis: Long): String {
     val minutes = total / 60 % 60
     val seconds = total % 60
     return when {
-        hours > 0 -> "${hours}h ${minutes}m"
-        minutes > 0 -> "${minutes}m ${seconds}s"
-        else -> "${seconds}s"
+        hours > 0 -> str(R.string.duration_hm, hours, minutes)
+        minutes > 0 -> str(R.string.duration_ms, minutes, seconds)
+        else -> str(R.string.duration_s, seconds)
     }
 }
 

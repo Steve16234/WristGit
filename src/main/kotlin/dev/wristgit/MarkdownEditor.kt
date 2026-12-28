@@ -12,19 +12,19 @@ import android.widget.TextView
 
 /** Markdown snippets offered at the bottom of the editor page. */
 internal enum class MarkdownAction(val symbol: String, val title: String) {
-    Bold("**", "粗体"),
-    Italic("*", "斜体"),
-    Strike("~~", "删除线"),
-    Code("`", "行内代码"),
-    CodeBlock("```", "代码块"),
-    Heading("#", "标题"),
-    Quote(">", "引用"),
-    Bullet("-", "无序列表"),
-    Ordered("1.", "有序列表"),
-    Task("- [ ]", "任务列表"),
-    Link("[]()", "链接"),
-    Image("![]()", "图片"),
-    Divider("---", "分隔线")
+    Bold("**", str(R.string.s_0418)),
+    Italic("*", str(R.string.s_0419)),
+    Strike("~~", str(R.string.s_0420)),
+    Code("`", str(R.string.s_0421)),
+    CodeBlock("```", str(R.string.s_0422)),
+    Heading("#", str(R.string.s_0207)),
+    Quote(">", str(R.string.s_0423)),
+    Bullet("-", str(R.string.s_0424)),
+    Ordered("1.", str(R.string.s_0425)),
+    Task("- [ ]", str(R.string.s_0426)),
+    Link("[]()", str(R.string.s_0427)),
+    Image("![]()", str(R.string.s_0428)),
+    Divider("---", str(R.string.s_0429))
 }
 
 internal data class MarkdownEdit(val text: String, val selectionStart: Int, val selectionEnd: Int)
@@ -171,7 +171,7 @@ internal fun RepositoryBrowser.openMarkdownEditor(
 ) {
     open(title) { page ->
         val editor = EditText(page.context).apply {
-            hint = "输入 Markdown 内容"
+            hint = str(R.string.s_0430)
             setText(initial)
             setSelection(initial.length)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -183,13 +183,13 @@ internal fun RepositoryBrowser.openMarkdownEditor(
         }
         page.input(editor)
         val preview = page.document(false).apply { visibility = View.GONE }
-        val previewNote = page.message("预览仅显示前 96 KB，回填内容不受影响", 12).apply {
+        val previewNote = page.message(str(R.string.s_0431), 12).apply {
             visibility = View.GONE
         }
         val gap = (3 * page.resources.displayMetrics.density).toInt().coerceAtLeast(1)
         val strip = LinearLayout(page.context).apply { orientation = LinearLayout.HORIZONTAL }
         for (action in MarkdownAction.values()) {
-            val chip = page.chip(action.symbol, "插入${action.title}") {
+            val chip = page.chip(action.symbol, str(R.string.s_0432, (action.title))) {
                 val value = editor.text.toString()
                 val start = editor.selectionStart.takeIf { it >= 0 } ?: value.length
                 val end = editor.selectionEnd.takeIf { it >= 0 } ?: start
@@ -218,8 +218,8 @@ internal fun RepositoryBrowser.openMarkdownEditor(
             previewNote.visibility = View.GONE
             editor.visibility = View.VISIBLE
             toolbar.visibility = View.VISIBLE
-            previewButton?.text = "预览"
-            previewButton?.contentDescription = "预览 Markdown"
+            previewButton?.text = str(R.string.s_0433)
+            previewButton?.contentDescription = str(R.string.s_0434)
         }
         fun showPreview() {
             val imm = page.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -230,14 +230,14 @@ internal fun RepositoryBrowser.openMarkdownEditor(
             preview.visibility = View.VISIBLE
             previewNote.visibility = View.GONE
             toolbar.visibility = View.GONE
-            previewButton?.text = "返回编辑"
-            previewButton?.contentDescription = "返回编辑"
+            previewButton?.text = str(R.string.s_0435)
+            previewButton?.contentDescription = str(R.string.s_0435)
             val content = markdownPreviewContent(editor.text.toString())
             if (content.text.isBlank()) {
-                preview.text = "暂无内容"
+                preview.text = str(R.string.s_0124)
                 return
             }
-            preview.text = "正在生成预览…"
+            preview.text = str(R.string.s_0436)
             val renderer = markdownRenderer(activity, null, Preferences(page.context)[Options.palette].light)
             pool.execute {
                 val parsed = try {
@@ -255,10 +255,10 @@ internal fun RepositoryBrowser.openMarkdownEditor(
                 }
             }
         }
-        previewButton = page.button("预览") { if (previewing) showEditor() else showPreview() }
-        previewButton?.contentDescription = "预览 Markdown"
+        previewButton = page.button(str(R.string.s_0433)) { if (previewing) showEditor() else showPreview() }
+        previewButton?.contentDescription = str(R.string.s_0434)
         var finished = false
-        page.button("完成并回填", primary = true) {
+        page.button(str(R.string.s_0437), primary = true) {
             if (finished) return@button
             finished = true
             val imm = page.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -277,7 +277,7 @@ internal fun TerminalPage.markdownField(
     browser: RepositoryBrowser,
     hint: String,
     initial: String = "",
-    title: String = "Markdown 编辑"
+    title: String = str(R.string.s_0438)
 ): EditText {
     val field = EditText(context).apply {
         this.hint = hint
@@ -301,7 +301,7 @@ internal fun TerminalPage.markdownField(
         }
     }
     input(field)
-    val edit = chip("编辑 Markdown", "打开 Markdown 编辑器") { field.performClick() }
+    val edit = chip(str(R.string.s_0439), str(R.string.s_0440)) { field.performClick() }
     append(edit, 4)
     return field
 }

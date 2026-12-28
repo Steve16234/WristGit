@@ -33,10 +33,10 @@ internal data class Download(val name: String, val url: String, val size: Long =
 
 internal fun bytesLabel(size: Long): String = when {
     size < 0 -> ""
-    size < 1024 -> "$size B"
-    size < 1024 * 1024 -> String.format(Locale.ROOT, "%.1f KB", size / 1024.0)
-    size < 1024L * 1024 * 1024 -> String.format(Locale.ROOT, "%.1f MB", size / 1048576.0)
-    else -> String.format(Locale.ROOT, "%.2f GB", size / 1073741824.0)
+    size < 1024 -> str(R.string.size_bytes, size)
+    size < 1024 * 1024 -> String.format(Locale.ROOT, str(R.string.size_kb), size / 1024.0)
+    size < 1024L * 1024 * 1024 -> String.format(Locale.ROOT, str(R.string.size_mb), size / 1048576.0)
+    else -> String.format(Locale.ROOT, str(R.string.size_gb), size / 1073741824.0)
 }
 
 internal data class Entry(val name: String, val path: String, val type: String, val size: Long, val url: String)
@@ -64,9 +64,9 @@ internal fun parseDirectory(json: JSONArray): List<Entry> =
 @OptIn(ExperimentalEncodingApi::class)
 internal fun parseSource(json: JSONObject): SourceFile {
     val entry = json.entry()
-    if (entry.size > PREVIEW_LIMIT) return SourceFile(entry, null, "超过 256 KB，请下载后查看")
+    if (entry.size > PREVIEW_LIMIT) return SourceFile(entry, null, str(R.string.s_0581))
     if (entry.type != "file" || json.string("encoding") != "base64") {
-        return SourceFile(entry, null, "此类型不支持预览")
+        return SourceFile(entry, null, str(R.string.s_0582))
     }
     val bytes = Base64.Default.decode(json.getString("content").replace("\n", "").replace("\r", ""))
     val text = try {
@@ -74,7 +74,7 @@ internal fun parseSource(json: JSONObject): SourceFile {
     } catch (_: java.nio.charset.CharacterCodingException) {
         null
     }
-    if (text == null || '\u0000' in text) return SourceFile(entry, null, "二进制或非 UTF-8 文件，请下载后查看")
+    if (text == null || '\u0000' in text) return SourceFile(entry, null, str(R.string.s_0583))
     val sha = json.optString("sha").takeIf { it.isNotEmpty() }
     return SourceFile(entry, text.replace("\r\n", "\n").replace('\r', '\n'), sha = sha)
 }
@@ -107,7 +107,7 @@ internal class RepositoryApi(val repo: String, val token: String) {
 
     fun file(entry: Entry, ref: String?): SourceFile {
         if (entry.size > PREVIEW_LIMIT && entry.url.isNotEmpty()) {
-            return SourceFile(entry, null, "超过 256 KB，请下载后查看")
+            return SourceFile(entry, null, str(R.string.s_0581))
         }
         return parseSource(GitHub.get(contentsPath(repo, entry.path, ref), token))
     }

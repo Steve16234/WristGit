@@ -5,7 +5,11 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-class RunGraphTest {
+class RunGraphTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     private fun job(name: String) = JSONObject().put("name", name)
     private val jobs = listOf(job("release"), job("Build APK"), job("relay"))
 

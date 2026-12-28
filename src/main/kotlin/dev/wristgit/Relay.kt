@@ -39,25 +39,25 @@ internal class RelayConfig private constructor(
         fun parse(address: String, pin: String, token: String): RelayConfig {
             val raw = address.trim()
             val uri = try { URI(if (raw.contains("://")) raw else "https://$raw") }
-                catch (_: Exception) { throw IllegalArgumentException("线路地址无效") }
+                catch (_: Exception) { throw IllegalArgumentException(str(R.string.s_0542)) }
             val host = uri.host?.removePrefix("[")?.removeSuffix("]")?.lowercase(Locale.ROOT)
             require(uri.scheme.equals("https", ignoreCase = true) && host != null &&
                 uri.port in 1..65535 && uri.rawUserInfo == null &&
                 uri.rawPath.orEmpty() in setOf("", "/") && uri.rawQuery == null && uri.rawFragment == null) {
-                "请输入主机:端口，或 https://主机:端口"
+                str(R.string.s_0543)
             }
             val fingerprint = pin.trim().replace(":", "").lowercase(Locale.ROOT)
-            require(fingerprint.matches(Regex("[0-9a-f]{64}"))) { "请输入证书 SHA-256 指纹" }
+            require(fingerprint.matches(Regex("[0-9a-f]{64}"))) { str(R.string.s_0544) }
             val value = token.trim().lowercase(Locale.ROOT)
-            require(value.matches(Regex("[0-9a-fA-F]{64}"))) { "请输入服务端生成的 64 位十六进制访问令牌" }
+            require(value.matches(Regex("[0-9a-fA-F]{64}"))) { str(R.string.s_0545) }
             return RelayConfig(host, uri.port, fingerprint, value)
         }
     }
 }
 
 internal enum class RelaySource(val key: String, val label: String) {
-    BUILT_IN("builtin", "内置线路"),
-    CUSTOM("custom", "自定义线路");
+    BUILT_IN("builtin", str(R.string.s_0546)),
+    CUSTOM("custom", str(R.string.s_0547));
 
     companion object {
         fun fromStored(value: String?, hasCustom: Boolean): RelaySource = when (value) {
@@ -103,7 +103,7 @@ internal data class RelayState(val enabled: Boolean = false, val config: RelayCo
     fun open(url: URL, route: Route): RoutedConnection {
         require(url.protocol == "https" && relayHostAllowed(url.host) && url.port in setOf(-1, 443))
         if (route == Route.DIRECT) return RoutedConnection(url.openConnection() as HttpURLConnection)
-        val selected = config ?: throw IOException("加速线路配置不完整，请检查设置")
+        val selected = config ?: throw IOException(str(R.string.s_0548))
         val proxy = RelayProxy.forConfig(selected)
         val startedAt = proxy.mark()
         val connection = url.openConnection(proxy.proxy) as HttpURLConnection
@@ -132,12 +132,12 @@ internal fun readTunnelHeader(input: InputStream, max: Int = 8192): String {
     val end = byteArrayOf(13, 10, 13, 10)
     while (buffer.size() < max) {
         val value = input.read()
-        if (value < 0) throw IOException("线路连接提前关闭")
+        if (value < 0) throw IOException(str(R.string.s_0549))
         buffer.write(value)
         matched = if (value.toByte() == end[matched]) matched + 1 else if (value == 13) 1 else 0
         if (matched == end.size) return buffer.toString("US-ASCII")
     }
-    throw IOException("线路响应头超出限制")
+    throw IOException(str(R.string.s_0550))
 }
 
 internal fun validConnect(header: String, host: String) =
@@ -152,14 +152,14 @@ internal fun relayResponseCode(header: String): Int? =
 private fun pinnedTrust(config: RelayConfig) = object : X509TrustManager {
     override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
     override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
-        throw CertificateException("客户端证书不受信任")
+        throw CertificateException(str(R.string.s_0551))
     }
     override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
-        val cert = chain.firstOrNull() ?: throw CertificateException("线路未提供证书")
+        val cert = chain.firstOrNull() ?: throw CertificateException(str(R.string.s_0552))
         cert.checkValidity()
         val actual = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
         val expected = config.fingerprint.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-        if (!MessageDigest.isEqual(actual, expected)) throw CertificateException("线路证书指纹不匹配")
+        if (!MessageDigest.isEqual(actual, expected)) throw CertificateException(str(R.string.s_0553))
     }
 }
 
@@ -185,10 +185,10 @@ private fun openRelayTunnel(config: RelayConfig, host: String, track: (Socket) -
         ssl.getOutputStream().apply { write(request.toByteArray(Charsets.US_ASCII)); flush() }
         when (relayResponseCode(readTunnelHeader(ssl.getInputStream()))) {
             200 -> return ssl
-            407 -> throw IOException("加速线路访问令牌无效")
-            403 -> throw IOException(if (isLogHost(host) || isContentHost(host)) "线路不支持该地址，请更新加速服务端"
-                else "加速线路拒绝该 GitHub 请求")
-            else -> throw IOException("加速线路未建立 GitHub 连接")
+            407 -> throw IOException(str(R.string.s_0554))
+            403 -> throw IOException(if (isLogHost(host) || isContentHost(host)) str(R.string.s_0555)
+                else str(R.string.s_0556))
+            else -> throw IOException(str(R.string.s_0557))
         }
     } catch (e: Exception) {
         runCatching { raw.close() }
@@ -197,10 +197,10 @@ private fun openRelayTunnel(config: RelayConfig, host: String, track: (Socket) -
 }
 
 private fun relayFailureMessage(e: Exception): String = when (e) {
-    is javax.net.ssl.SSLException -> "加速线路 TLS 校验失败，请检查证书指纹"
-    is java.net.SocketTimeoutException -> "加速线路连接超时"
-    else -> e.message?.takeIf { it.startsWith("加速线路") }
-        ?: "无法连接加速线路，请检查地址、端口和服务状态"
+    is javax.net.ssl.SSLException -> str(R.string.s_0558)
+    is java.net.SocketTimeoutException -> str(R.string.s_0559)
+    else -> e.message?.takeIf { it.startsWith(str(R.string.s_0560)) }
+        ?: str(R.string.s_0561)
 }
 
 /**
@@ -235,7 +235,7 @@ internal class RelayBridge(private val config: RelayConfig, private val host: St
             if (closed.get()) { local.close(); return }
             local.soTimeout = 15000
             val header = readTunnelHeader(local.getInputStream())
-            if (!validConnect(header, host)) throw IOException("线路仅允许 GitHub HTTPS 请求")
+            if (!validConnect(header, host)) throw IOException(str(R.string.s_0562))
             val ssl = openRelayTunnel(config, host) { remote = it }
             if (closed.get()) { ssl.close(); return }
             local.getOutputStream().apply {
@@ -332,7 +332,7 @@ internal class RelayProxy private constructor(private val config: RelayConfig) :
             val header = readTunnelHeader(local.getInputStream())
             val firstLine = header.lineSequence().firstOrNull()?.trimEnd('\r').orEmpty()
             host = firstLine.split(' ').getOrNull(1)?.substringBefore(':').orEmpty()
-            if (!validConnect(header, host)) throw IOException("线路仅允许 GitHub HTTPS 请求")
+            if (!validConnect(header, host)) throw IOException(str(R.string.s_0562))
             val ssl = openRelayTunnel(config, host) { socket ->
                 tracked?.let { active -= it }
                 active += socket

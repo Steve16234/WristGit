@@ -22,7 +22,7 @@ internal fun TerminalPage.inlineReadme(
     openFile: ((SourceFile) -> Unit)? = null,
     relogin: (() -> Unit)? = null
 ) {
-    val status = loading("正在读取 README…")
+    val status = loading(str(R.string.s_0281))
     val accent = Preferences(activity)[Options.palette].light
     pool.execute {
         val result = runCatching { api.readme() }
@@ -37,28 +37,28 @@ internal fun TerminalPage.inlineReadme(
             if (activity.isFinishing || activity.isDestroyed || !active()) return@runOnUiThread
             removeStatus(status)
             when {
-                result.exceptionOrNull() is GitHub.NotFound -> message("此仓库暂无可访问的 README")
+                result.exceptionOrNull() is GitHub.NotFound -> message(str(R.string.s_0282))
                 file == null -> {
                     val error = result.exceptionOrNull()
                     if (error is GitHub.Unauthorized && relogin != null) {
-                        card("登录已失效", "点此重新登录") { relogin() }
+                        card(str(R.string.s_0109), str(R.string.s_0110)) { relogin() }
                     } else {
                         lateinit var retry: View
-                        retry = button("${userMessage(error ?: IllegalStateException())} · 重试") {
+                        retry = button(str(R.string.s_0111, (userMessage(error ?: IllegalStateException())))) {
                             removeStatus(retry)
                             inlineReadme(activity, api, pool, active, openFile, relogin)
                         }
                     }
                 }
                 else -> {
-                    if (preview == null) message(if (file.text == null) "此 README 无法直接预览" else "README 内容为空")
+                    if (preview == null) message(if (file.text == null) str(R.string.s_0283) else str(R.string.s_0284))
                     else {
                         val view = document(false)
                         if (rendered == null) view.text = preview
                         else rendered.first.setParsedMarkdown(view, rendered.second)
-                        if (file.text.orEmpty().length > preview.length) message("仅显示部分内容")
+                        if (file.text.orEmpty().length > preview.length) message(str(R.string.s_0285))
                     }
-                    if (openFile != null) button("查看原文件与下载") { openFile(file) }
+                    if (openFile != null) button(str(R.string.s_0286)) { openFile(file) }
                 }
             }
         }

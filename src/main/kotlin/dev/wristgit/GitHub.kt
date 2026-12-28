@@ -34,9 +34,9 @@ internal object GitHub {
         return (System.nanoTime() - start) / 1_000_000
     }
 
-    class Unauthorized : IOException("凭据无效或已过期")
+    class Unauthorized : IOException(str(R.string.s_0280))
 
-    class NotFound : IOException("内容不存在或无权访问")
+    class NotFound : IOException(str(R.string.s_0265))
 
     fun get(path: String, token: String) =
         JSONObject(request("https://api.github.com$path", token = token))
@@ -129,7 +129,7 @@ internal object GitHub {
                 if (!released) runCatching { handle.close() }
             }
         }
-        throw failure ?: IOException("请求失败，请稍后重试")
+        throw failure ?: IOException(str(R.string.s_0271))
     }
 
     private fun exchange(handle: RoutedConnection, token: String, form: String?, json: String?,
@@ -186,7 +186,7 @@ internal object GitHub {
                 200 -> inputStream.bufferedReader().use { it.readText() }
                 401 -> throw Answered(Unauthorized())
                 404 -> throw Answered(NotFound())
-                403, 429 -> throw Answered(IOException("访问受限，请稍后再试"))
+                403, 429 -> throw Answered(IOException(str(R.string.s_0273)))
                 else -> throw Answered(IOException("GitHub HTTP $code"))
             }
         }

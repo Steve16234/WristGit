@@ -6,7 +6,11 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.util.Base64
 
-class CodeChangesTest {
+class CodeChangesTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun filePathsAllowNestedNamesAndRejectTraversal() {
         assertEquals(".github/workflows/ci.yml", repoFilePath(" .github/workflows/ci.yml "))
         assertEquals("src/main/a b.kt", repoFilePath("src/main/a b.kt"))

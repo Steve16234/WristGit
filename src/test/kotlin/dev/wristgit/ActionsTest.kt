@@ -5,6 +5,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ActionsTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun defaultsAndInputs() {
         assertFalse(dispatchPayload("main", "").has("inputs"))
         val data = dispatchPayload(" feature/a ", "mode=test=a\nflag=false\nempty=")

@@ -6,6 +6,10 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class WeightedLruCacheTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     private fun cache(max: Int) = WeightedLruCache<String, String>(max) { it.length }
 
     @Test

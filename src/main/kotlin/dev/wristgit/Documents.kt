@@ -93,11 +93,11 @@ internal fun markdownRenderer(activity: Activity, base: String?, accent: Int): M
                 builder.linkResolver { _, value ->
                     val url = webLink(base, value)
                     if (url == null) {
-                        Toast.makeText(activity, "仅支持 HTTPS 网页链接", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(activity, str(R.string.s_0250), Toast.LENGTH_SHORT).show()
                     } else try {
                         activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
                     } catch (_: ActivityNotFoundException) {
-                        Toast.makeText(activity, "未找到浏览器", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(activity, str(R.string.s_0251), Toast.LENGTH_SHORT).show()
                     }
                 }
             }

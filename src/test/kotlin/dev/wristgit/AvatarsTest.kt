@@ -4,6 +4,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AvatarsTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun buildsSizeLimitedAvatarUrl() {
         assertEquals("https://avatars.githubusercontent.com/u/9919?v=4&s=128",
             avatarRequestUrl("https://avatars.githubusercontent.com/u/9919?v=4"))

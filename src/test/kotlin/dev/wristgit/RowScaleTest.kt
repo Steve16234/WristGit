@@ -5,6 +5,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RowScaleTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun longTextAndCenteredRowsKeepTheirSize() {
         assertEquals(1f, rowScale(10, 110, 100f, 200))
         assertEquals(1f, rowScale(190, 420, 100f, 200))

@@ -16,7 +16,11 @@ import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
 
-class RelayTest {
+class RelayTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     private val pin = "ab".repeat(32)
     private val token = "cd".repeat(32)
 

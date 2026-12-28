@@ -7,6 +7,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class JobLogRouteTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     private val link = "https://productionresultssa3.blob.core.windows.net/job?sig=test-only"
     private class Fake(url: URL, val code: Int, val location: String?) : HttpURLConnection(url) {
         var closed = false

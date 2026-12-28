@@ -9,6 +9,10 @@ import java.io.ByteArrayOutputStream
  * WRISTGIT_LIVE_TEST is set; uses no GitHub credentials.
  */
 class UpdateLiveTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     @Test fun releaseFeedYieldsDownloadableApk() {
         if (System.getenv("WRISTGIT_LIVE_TEST").orEmpty().isBlank()) return
         val release = GitHub.get("/repos/Steve16234/WristGit/releases/latest", "")

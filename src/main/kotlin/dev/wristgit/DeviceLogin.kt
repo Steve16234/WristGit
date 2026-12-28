@@ -15,13 +15,13 @@ internal class DeviceLogin(
     private val githubApp: Boolean = false
 ) {
     fun authorize(client: String, active: () -> Boolean, showCode: (String) -> Unit): String {
-        if (githubApp && !appClientIdValid(client)) throw LoginError("请填写 GitHub App 的 Client ID")
+        if (githubApp && !appClientIdValid(client)) throw LoginError(str(R.string.s_0237))
         val clientForm = "client_id=" + client.formEncoded()
         // Workflow dispatch requires repo even on public repositories. GitHub Apps use installation permissions.
         val scope = if (githubApp) "" else "&scope=" + "repo user notifications gist workflow read:org project".formEncoded()
         val data = post("device/code", clientForm + scope)
-        if (data.optString("error") == "device_flow_disabled") throw LoginError("请在应用设置开启 Device Flow")
-        if (!data.has("device_code")) throw LoginError("请检查 Client ID 和设备流设置")
+        if (data.optString("error") == "device_flow_disabled") throw LoginError(str(R.string.s_0238))
+        if (!data.has("device_code")) throw LoginError(str(R.string.s_0239))
         val deadline = now() + 1000L * data.getInt("expires_in")
         var interval = data.optInt("interval", 5).coerceAtLeast(1)
         showCode(data.getString("user_code"))
@@ -35,18 +35,18 @@ internal class DeviceLogin(
             if (result.has("access_token")) {
                 val token = result.getString("access_token")
                 if (token.isBlank() || (githubApp && !token.startsWith("ghu_"))) {
-                    throw LoginError("未收到有效的用户令牌，请检查应用类型")
+                    throw LoginError(str(R.string.s_0240))
                 }
                 return token
             }
             when (result.optString("error")) {
                 "authorization_pending" -> continue
                 "slow_down" -> interval = maxOf(interval + 5, result.optInt("interval"))
-                "access_denied" -> throw LoginError("已拒绝授权")
+                "access_denied" -> throw LoginError(str(R.string.s_0241))
                 "expired_token" -> break
-                else -> throw LoginError("请检查应用设备流配置")
+                else -> throw LoginError(str(R.string.s_0242))
             }
         }
-        throw LoginError("设备码已过期")
+        throw LoginError(str(R.string.s_0243))
     }
 }

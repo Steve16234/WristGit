@@ -5,7 +5,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-class MarkdownImageUrlTest {
+class MarkdownImageUrlTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     private val readme = "https://raw.githubusercontent.com/owner/repo/main/docs/README.md"
 
     @Test fun resolvesRelativeImagesAgainstBase() {

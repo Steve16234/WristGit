@@ -26,45 +26,46 @@ internal enum class Palette(val accent: Int, val light: Int) {
 
 internal object Options {
     private fun flag(key: String, title: String, default: Boolean = true) =
-        Option(key, title, default, true to "开启", false to "关闭")
+        Option(key, title, default, true to str(R.string.s_0448), false to str(R.string.s_0119))
 
-    val palette = Option("palette", "主题色", Palette.GITHUB_LIGHT,
-        Palette.GITHUB_LIGHT to "GitHub 浅色",
-        Palette.GITHUB to "GitHub 黑绿",
-        Palette.PINK to "终端粉", Palette.MINT to "薄荷绿", Palette.BLUE to "晴空蓝",
-        Palette.LILAC to "丁香紫", Palette.AMBER to "琥珀橙")
-    val font = Option("font", "界面字号", 100, 90 to "小", 100 to "标准", 115 to "大", 130 to "特大")
-    val compact = flag("compact", "紧凑卡片", false)
-    val clock = Option("clock", "标题栏时钟", "system",
-        "system" to "跟随系统", "12" to "12 小时", "24" to "24 小时", "off" to "隐藏")
-    val curve = flag("curve", "圆屏边缘缩放")
-    val start = Option("start", "启动页面", 0, 0 to "发现", 1 to "搜索", 2 to "我的")
-    val swipe = flag("swipe", "左右滑动翻页")
-    val animation = Option("animation", "翻页动画", 100,
-        0 to "关闭", 60 to "快速", 100 to "标准", 150 to "舒缓")
-    val haptics = flag("haptics", "点击振动", false)
-    val rotary = Option("rotary", "表冠滚动", 42, 24 to "精细", 42 to "标准", 72 to "快速")
-    val topic = Option("topic", "发现主题", "android",
-        "android" to "Android", "wear-os" to "Wear OS", "kotlin" to "Kotlin",
-        "rust" to "Rust", "linux" to "Linux", "flutter" to "Flutter",
-        "machine-learning" to "机器学习", "open-source" to "开源项目")
-    val discoverSort = Option("discoverSort", "发现排序", "stars",
-        "stars" to "星标最多", "updated" to "最近更新", "forks" to "Fork 最多")
-    val searchSort = Option("searchSort", "搜索排序", "best",
-        "best" to "最佳匹配", "stars" to "星标最多", "updated" to "最近更新", "forks" to "Fork 最多")
-    val limit = Option("limit", "每次加载", 10, 5 to "5 条", 10 to "10 条", 20 to "20 条", 30 to "30 条")
-    val descriptions = flag("descriptions", "列表显示简介")
-    val stats = flag("stats", "列表显示统计")
-    val issueState = Option("issueState", "条目状态", "open",
-        "open" to "仅开放", "closed" to "仅关闭", "all" to "全部")
-    val issueSort = Option("issueSort", "条目排序", "updated",
-        "updated" to "最近更新", "created" to "最新创建", "comments" to "评论最多")
-    val readerSize = Option("readerSize", "正文字号", 16,
-        13 to "小", 16 to "标准", 19 to "大", 22 to "特大")
-    val acceleration = flag("acceleration", "使用 GitHub 加速线路", false)
-    val secure = flag("secure", "全局禁止截屏", false)
-    val keepCode = flag("keepCode", "设备码页面常亮")
-    val confirmLogout = flag("confirmLogout", "退出登录前确认", true)
+    val palette = Option("palette", str(R.string.s_0449), Palette.GITHUB_LIGHT,
+        Palette.GITHUB_LIGHT to str(R.string.s_0450),
+        Palette.GITHUB to str(R.string.s_0451),
+        Palette.PINK to str(R.string.s_0452), Palette.MINT to str(R.string.s_0453), Palette.BLUE to str(R.string.s_0454),
+        Palette.LILAC to str(R.string.s_0455), Palette.AMBER to str(R.string.s_0456))
+    val font = Option("font", str(R.string.s_0457), 100, 90 to str(R.string.s_0458), 100 to str(R.string.s_0459), 115 to str(R.string.s_0460), 130 to str(R.string.s_0461))
+    val compact = flag("compact", str(R.string.s_0462), false)
+    val clock = Option("clock", str(R.string.s_0463), "system",
+        "system" to str(R.string.s_0464), "12" to str(R.string.s_0465), "24" to str(R.string.s_0466), "off" to str(R.string.s_0467))
+    val curve = flag("curve", str(R.string.s_0468))
+    val start = Option("start", str(R.string.s_0469), 0, 0 to str(R.string.s_0317), 1 to str(R.string.s_0101), 2 to str(R.string.s_0318))
+    val swipe = flag("swipe", str(R.string.s_0470))
+    val animation = Option("animation", str(R.string.s_0471), 100,
+        0 to str(R.string.s_0119), 60 to str(R.string.s_0472), 100 to str(R.string.s_0459), 150 to str(R.string.s_0473))
+    val haptics = flag("haptics", str(R.string.s_0474), false)
+    val rotary = Option("rotary", str(R.string.s_0475), 42, 24 to str(R.string.s_0476), 42 to str(R.string.s_0459), 72 to str(R.string.s_0472))
+    val topic = Option("topic", str(R.string.s_0477), "android",
+        "android" to str(R.string.topic_android), "wear-os" to str(R.string.topic_wear_os),
+        "kotlin" to str(R.string.topic_kotlin), "rust" to str(R.string.topic_rust),
+        "linux" to str(R.string.topic_linux), "flutter" to str(R.string.topic_flutter),
+        "machine-learning" to str(R.string.s_0478), "open-source" to str(R.string.s_0479))
+    val discoverSort = Option("discoverSort", str(R.string.s_0480), "stars",
+        "stars" to str(R.string.s_0481), "updated" to str(R.string.s_0482), "forks" to str(R.string.s_0483))
+    val searchSort = Option("searchSort", str(R.string.s_0484), "best",
+        "best" to str(R.string.s_0485), "stars" to str(R.string.s_0481), "updated" to str(R.string.s_0482), "forks" to str(R.string.s_0483))
+    val limit = Option("limit", str(R.string.s_0486), 10, 5 to str(R.string.s_0487), 10 to str(R.string.s_0488), 20 to str(R.string.s_0489), 30 to str(R.string.s_0490))
+    val descriptions = flag("descriptions", str(R.string.s_0491))
+    val stats = flag("stats", str(R.string.s_0492))
+    val issueState = Option("issueState", str(R.string.s_0493), "open",
+        "open" to str(R.string.s_0494), "closed" to str(R.string.s_0495), "all" to str(R.string.s_0496))
+    val issueSort = Option("issueSort", str(R.string.s_0497), "updated",
+        "updated" to str(R.string.s_0482), "created" to str(R.string.s_0498), "comments" to str(R.string.s_0499))
+    val readerSize = Option("readerSize", str(R.string.s_0500), 16,
+        13 to str(R.string.s_0458), 16 to str(R.string.s_0459), 19 to str(R.string.s_0460), 22 to str(R.string.s_0461))
+    val acceleration = flag("acceleration", str(R.string.s_0501), false)
+    val secure = flag("secure", str(R.string.s_0502), false)
+    val keepCode = flag("keepCode", str(R.string.s_0503))
+    val confirmLogout = flag("confirmLogout", str(R.string.s_0504), true)
 }
 
 internal fun switchedPalette(current: Palette, previousDark: String?): Palette {
@@ -109,7 +110,7 @@ internal class Preferences(private val context: Context) {
         val old = customRelayConfig()
         val config = RelayConfig.parse(address, fingerprint, token.ifBlank { old?.token.orEmpty() })
         require(token.isNotBlank() || (old != null && config.sameDestination(old))) {
-            "更换线路地址或证书时必须重新输入访问令牌"
+            str(R.string.s_0505)
         }
         relaySecret.save(relayIdentity(config), config.token)
         store.edit().putString("relay.address", config.address)

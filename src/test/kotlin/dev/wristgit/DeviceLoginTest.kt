@@ -6,7 +6,11 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class DeviceLoginTest {
+class DeviceLoginTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     private var time = 0L
     private val waits = mutableListOf<Long>()
     private val requests = mutableListOf<Pair<String, String>>()

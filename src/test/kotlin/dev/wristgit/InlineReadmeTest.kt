@@ -4,6 +4,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InlineReadmeTest {
+    companion object {
+        init { TestTexts.install() }
+    }
+
     private fun preview(content: String?) =
         SourceFile(Entry("README.md", "README.md", "file", 0, ""), content, null).readmePreview()
 
