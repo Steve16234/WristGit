@@ -483,11 +483,7 @@ class MainActivity : Activity() {
     private fun account(page: TerminalPage) {
         if (session.token.isNotEmpty()) {
             val avatar = page.avatar(session.login)
-            avatarForLogin(session.login)?.let { url ->
-                Avatars.load(url, pool) { bitmap ->
-                    runOnUiThread { if (avatar.isAttachedToWindow) avatar.setImageBitmap(bitmap) }
-                }
-            }
+            Avatars.bind(avatar, avatarForLogin(session.login).orEmpty(), pool)
             page.setting("@" + session.login, icon = R.drawable.ic_user) {
                 community { profile(session.login) }
             }

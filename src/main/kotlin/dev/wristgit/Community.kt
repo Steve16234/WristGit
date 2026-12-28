@@ -183,9 +183,7 @@ internal class Community(
                     page.resetBody()
                     val avatar = page.avatar(row.text("name").ifBlank { user })
                     val avatarUrl = row.text("avatar_url").ifBlank { avatarForLogin(user).orEmpty() }
-                    Avatars.load(avatarUrl, browser.pool) { bitmap ->
-                        activity.runOnUiThread { if (avatar.isAttachedToWindow) avatar.setImageBitmap(bitmap) }
-                    }
+                    Avatars.bind(avatar, avatarUrl, browser.pool)
                     page.card(row.text("name").ifBlank { "@$user" }, row.text("bio"), row.text("location"))
                     if (signedIn && !user.equals(login, true) && row.optString("type") == "User") {
                         toggle(page, "/user/following/${user.formEncoded()}", "@$user", "关注", "取消关注")

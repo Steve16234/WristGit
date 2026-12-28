@@ -3,6 +3,7 @@ package dev.wristgit
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import android.widget.ImageView
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
@@ -57,6 +58,16 @@ internal object Avatars {
             val bitmap = runCatching { fetch(request) }.getOrNull() ?: return@execute
             cache.put(request, bitmap)
             onLoaded(bitmap)
+        }
+    }
+
+    /**
+     * Loads [avatarUrl] into [view]. Cache hits arrive while the page is still being built,
+     * before the view is attached, so always post the bitmap to let it land after attach.
+     */
+    fun bind(view: ImageView, avatarUrl: String, pool: Executor, size: Int = 128) {
+        load(avatarUrl, pool, size) { bitmap ->
+            view.post { view.setImageBitmap(bitmap) }
         }
     }
 

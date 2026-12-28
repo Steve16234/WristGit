@@ -49,9 +49,7 @@ private fun Community.privateRepos() =
 internal fun Community.editProfile(refresh: () -> Unit) = browser.open("编辑个人资料") { page ->
     read(page, { GitHub.get("/user", token) }) { user ->
         val avatar = page.avatar(user.text("name").ifBlank { login })
-        Avatars.load(user.text("avatar_url").ifBlank { avatarForLogin(login).orEmpty() }, browser.pool) { bitmap ->
-            browser.activity.runOnUiThread { if (avatar.isAttachedToWindow) avatar.setImageBitmap(bitmap) }
-        }
+        Avatars.bind(avatar, user.text("avatar_url").ifBlank { avatarForLogin(login).orEmpty() }, browser.pool)
         val fields = listOf("name" to "昵称", "bio" to "简介", "company" to "公司",
             "location" to "所在地", "blog" to "个人网站").associate { (key, label) ->
             page.section(label)

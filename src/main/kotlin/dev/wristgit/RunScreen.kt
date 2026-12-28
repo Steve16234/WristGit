@@ -123,15 +123,30 @@ internal class RunScreen(
             return
         }
         browser.open(job.text("name")) { page ->
-            page.resetBody()
-            page.section("分步日志")
-            for (i in 0 until steps.length()) {
-                val item = steps.optJSONObject(i) ?: continue
-                page.setting("${item.optInt("number")} · ${item.text("name")}", runState(item)) {
-                    jobLogs(job, item)
+            lateinit var refresh: () -> Unit
+            fun display(current: JSONObject) {
+                page.resetBody()
+                page.actions("完整日志", "刷新", false, { jobLogs(current, null) }) { refresh() }
+                page.section("分步日志")
+                val list = current.optJSONArray("steps")
+                if (list == null || !jobHasSteps(current)) {
+                    page.message("暂无步骤，请刷新")
+                    return
+                }
+                for (i in 0 until list.length()) {
+                    val item = list.optJSONObject(i) ?: continue
+                    page.setting("${item.optInt("number")} · ${item.text("name")}", runState(item)) {
+                        jobLogs(current, item)
+                    }
                 }
             }
-            page.button("查看完整日志") { jobLogs(job, null) }
+            refresh = {
+                page.resetBody()
+                read(page, {
+                    GitHub.get("${repositoryPath(repo)}/actions/jobs/${job.getLong("id")}", token)
+                }, ::display)
+            }
+            display(job)
         }
     }
 
