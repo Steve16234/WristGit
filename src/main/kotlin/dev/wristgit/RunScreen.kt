@@ -11,7 +11,11 @@ internal class RunScreen(
     private val activity = browser.activity
 
     // Removing the loading row on refresh invalidates that request, including stale failures.
-    private fun <T> read(page: TerminalPage, work: () -> T, show: (T) -> Unit) {
+    /**
+     * Runs [work] off the main thread and renders it with [show]. When [retryButton] is false the
+     * failure is shown as plain text, for pages whose top bar already offers a refresh action.
+     */
+    private fun <T> read(page: TerminalPage, work: () -> T, retryButton: Boolean = true, show: (T) -> Unit) {
         val marker = page.loading(str(R.string.s_0642))
         browser.pool.execute {
             val result = runCatching(work)
@@ -19,10 +23,14 @@ internal class RunScreen(
                 if (activity.isFinishing || activity.isDestroyed || marker.parent == null) return@runOnUiThread
                 page.removeStatus(marker)
                 result.fold(show) { error ->
+                    if (!retryButton) {
+                        page.message(userMessage(error), 12)
+                        return@fold
+                    }
                     lateinit var retry: View
                     retry = page.button(str(R.string.s_0111, (userMessage(error)))) {
                         page.removeStatus(retry)
-                        read(page, work, show)
+                        read(page, work, retryButton, show)
                     }
                 }
             }
@@ -144,7 +152,7 @@ internal class RunScreen(
                 page.resetBody()
                 read(page, {
                     GitHub.get("${repositoryPath(repo)}/actions/jobs/${job.getLong("id")}", token)
-                }, ::display)
+                }, show = ::display)
             }
             display(job)
         }
@@ -167,7 +175,7 @@ internal class RunScreen(
                 if (GitHub.accelerationEnabled) page.message(str(R.string.s_0662), 12)
                 read(page, {
                     GitHub.jobLog(repo, job.getLong("id"), step?.getInt("number"), token)
-                }) { log ->
+                }, retryButton = false) { log ->
                     val pages = sourceChunks(log.text)
                     if (pages.isEmpty()) page.message(str(R.string.s_0663))
                     else {
