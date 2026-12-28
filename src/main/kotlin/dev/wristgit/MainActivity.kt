@@ -69,7 +69,7 @@ class MainActivity : Activity() {
 
     private fun browse(action: RepositoryBrowser.() -> Unit) {
         val screen = RepositoryBrowser(this, pager, page, RepositoryApi(repo.orEmpty(), session.token),
-            pool, downloads, { browser = null }, ::relogin)
+            pool, downloads, { browser = null }, ::relogin, session.login)
         browser = screen
         screen.action()
     }
@@ -253,9 +253,11 @@ class MainActivity : Activity() {
                 Shortcut("activity", "仓库动态", R.drawable.ic_repo) { social.repository(name) },
                 Shortcut("readme", "原始文件", R.drawable.ic_file) { readme() }
             )
-            if (session.token.isNotBlank()) quick.add(
-                Shortcut("workflow", "工作流编辑", R.drawable.ic_edit) { social.workflows(name) }
-            )
+            if (session.token.isNotBlank()) quick.addAll(listOf(
+                Shortcut("workflow", "工作流编辑", R.drawable.ic_edit) { social.workflows(name) },
+                Shortcut("code_search", "搜索代码", R.drawable.ic_code) { social.findCode(name) },
+                Shortcut("branches", "分支管理", R.drawable.ic_folder) { social.branchAdmin(name) }
+            ))
             tools.shortcuts("repository", *quick.toTypedArray())
             fun label() = if (favorites.contains(name)) "★  取消本地收藏" else "☆  加入本地收藏"
             lateinit var save: android.widget.TextView
@@ -266,7 +268,12 @@ class MainActivity : Activity() {
                 save.text = label()
             }
             val token = session.token
-            social.read(tools, { GitHub.get(repositoryPath(name), token) }) { showRepo(it, tools) }
+            social.read(tools, { GitHub.get(repositoryPath(name), token) }) { info ->
+                showRepo(info, tools)
+                if (token.isNotBlank() && info.optJSONObject("permissions")?.optBoolean("admin") == true) {
+                    tools.button("删除仓库") { social.deleteRepository(name) }
+                }
+            }
         }
     }
 
@@ -332,6 +339,16 @@ class MainActivity : Activity() {
                 (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
                     .hideSoftInputFromWindow(input.windowToken, 0)
                 community { searchUsers(term) }
+            }
+        }
+        page.button("搜代码") {
+            val term = input.text.toString().trim()
+            if (session.token.isBlank()) toast("登录后可搜索代码")
+            else if (term.isBlank()) input.error = "请输入关键词"
+            else {
+                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+                    .hideSoftInputFromWindow(input.windowToken, 0)
+                community { searchCode(term) }
             }
         }
         if (query.isNotEmpty()) {

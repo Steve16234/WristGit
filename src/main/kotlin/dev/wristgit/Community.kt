@@ -15,7 +15,7 @@ internal class Community(
     private val unauthorized: (TerminalPage) -> Unit = {}
 ) {
     private val activity = browser.activity
-    private val signedIn = token.isNotBlank()
+    internal val signedIn = token.isNotBlank()
     private val versions = java.util.WeakHashMap<TerminalPage, Int>()
     private val failures = java.util.WeakHashMap<TerminalPage, android.view.View>()
     private var writing = false
@@ -366,6 +366,10 @@ internal class Community(
                     val merged = item.optBoolean("merged") || item.optJSONObject("pull_request")?.text("merged_at").orEmpty().isNotEmpty()
                     val state = when { merged -> "已合并"; open -> "开放中"; else -> "已关闭" }
                     page.card(item.optString("title"), target, state)
+                    val labels = labelNames(item)
+                    if (labels.isNotEmpty()) page.message("标签：" + labels.joinToString("、"), 12)
+                    val assigned = assigneeNames(item)
+                    if (assigned.isNotEmpty()) page.message("受派：" + assigned.joinToString(" ") { "@$it" }, 12)
                     if (author.isNotEmpty()) page.setting("@$author") { profile(author) }
                     if (item.text("body").isNotBlank()) {
                         page.card("阅读全文", item.text("body")) {
@@ -417,6 +421,8 @@ internal class Community(
                         if (author.equals(login, true)) {
                             page.button("编辑标题和正文") { editItem(itemPath, target) { display() } }
                         }
+                        page.button("管理标签") { manageLabels(name, number) }
+                        page.button("管理受派人") { manageAssignees(name, number) }
                         if (pull && open) page.button("合并 PR") { merge(itemPath, target) { display() } }
                         if (!merged) {
                             val action = (if (open) "关闭" else "重新打开") + if (pull) " PR" else " Issue"

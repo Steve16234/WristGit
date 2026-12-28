@@ -40,7 +40,8 @@ internal fun bytesLabel(size: Long): String = when {
 }
 
 internal data class Entry(val name: String, val path: String, val type: String, val size: Long, val url: String)
-internal data class SourceFile(val entry: Entry, val text: String?, val warning: String? = null) {
+internal data class SourceFile(val entry: Entry, val text: String?, val warning: String? = null,
+    val sha: String? = null) {
     val markdown get() = entry.name.substringAfterLast('.', "").lowercase() in
         setOf("md", "markdown", "mdown", "mkd", "mdx", "mkdn")
 }
@@ -74,7 +75,8 @@ internal fun parseSource(json: JSONObject): SourceFile {
         null
     }
     if (text == null || '\u0000' in text) return SourceFile(entry, null, "二进制或非 UTF-8 文件，请下载后查看")
-    return SourceFile(entry, text.replace("\r\n", "\n").replace('\r', '\n'))
+    val sha = json.optString("sha").takeIf { it.isNotEmpty() }
+    return SourceFile(entry, text.replace("\r\n", "\n").replace('\r', '\n'), sha = sha)
 }
 
 internal fun parseRelease(repo: String, json: JSONObject): Release {
@@ -98,7 +100,7 @@ internal fun contentsPath(repo: String, path: String, ref: String?): String {
     return "/repos/$repo/contents$suffix" + (ref?.let { "?ref=" + it.formEncoded() } ?: "")
 }
 
-internal class RepositoryApi(private val repo: String, val token: String) {
+internal class RepositoryApi(val repo: String, val token: String) {
     fun readme() = parseSource(GitHub.get("/repos/$repo/readme", token))
 
     fun directory(path: String, ref: String?) = parseDirectory(GitHub.list(contentsPath(repo, path, ref), token))

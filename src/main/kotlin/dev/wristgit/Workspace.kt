@@ -84,6 +84,11 @@ internal fun Community.privateRepository(name: String) {
                 fun display(number: Int) {
                     page.resetBody()
                     page.section(ref ?: "默认分支")
+                    if (signedIn) page.button("新建文件") {
+                        val dir = path.trimEnd('/')
+                        fileEditor(name, ref, "", null,
+                            if (dir.isEmpty()) "" else "$dir/", creating = true)
+                    }
                     val batch = entries.drop((number - 1) * PAGE_SIZE).take(PAGE_SIZE)
                     for (entry in batch) {
                         if (entry.type == "dir") page.setting(entry.name, icon = R.drawable.ic_folder) {
@@ -92,7 +97,15 @@ internal fun Community.privateRepository(name: String) {
                             browser.open(entry.name) { file ->
                                 read(file, { api.file(entry, ref) }) { source ->
                                     if (source.text == null) file.message("仅支持 256 KB 以内的 UTF-8 文本")
-                                    else file.document(true).text = source.text
+                                    else {
+                                        file.document(true).text = source.text
+                                        if (signedIn && entry.size <= MD_LIMIT) {
+                                            file.button("编辑文件") {
+                                                fileEditor(name, ref, source.text, source.sha, entry.path, creating = false)
+                                            }
+                                            file.button("删除文件") { deleteFile(name, entry.path, ref, source.sha) }
+                                        }
+                                    }
                                 }
                             }
                         }

@@ -12,9 +12,11 @@ internal class RepositoryBrowser(
     val pool: ExecutorService,
     val downloads: Downloads,
     private val close: () -> Unit,
-    private val unauthorized: (TerminalPage) -> Unit = {}
+    private val unauthorized: (TerminalPage) -> Unit = {},
+    private val login: String = ""
 ) {
     private val history = mutableListOf(initial)
+    private val social get() = Community(this, login, api.token, {}, unauthorized)
     private val accent = Preferences(activity)[Options.palette].light
     private var generation = 0
 
@@ -229,6 +231,13 @@ internal class RepositoryBrowser(
                     if (path.isEmpty()) {
                         page.setting("切换分支", ref ?: "默认分支", icon = R.drawable.ic_repo) { branches() }
                     } else page.section(path)
+                    if (api.token.isNotBlank()) {
+                        page.button("新建文件") {
+                            val dir = path.trimEnd('/')
+                            social.fileEditor(api.repo, ref, "", null,
+                                if (dir.isEmpty()) "" else "$dir/", creating = true)
+                        }
+                    }
                     val matches = if (query.isEmpty()) entries else entries.filter {
                         it.name.contains(query, ignoreCase = true)
                     }
@@ -248,7 +257,7 @@ internal class RepositoryBrowser(
                         } else {
                             page.setting(entry.name, bytesLabel(entry.size), icon = R.drawable.ic_file) {
                                 open(entry.name) { target ->
-                                    load(target, { api.file(entry, ref) }) { file(target, it) }
+                                    load(target, { api.file(entry, ref) }) { file(target, it, ref) }
                                 }
                             }
                         }
@@ -281,7 +290,7 @@ internal class RepositoryBrowser(
         if (number > 1) page.button("上一页") { display(number - 1) }
     }
 
-    private fun file(page: TerminalPage, source: SourceFile) {
+    private fun file(page: TerminalPage, source: SourceFile, ref: String? = null) {
         val entry = source.entry
         val download = Download(entry.name, entry.url, entry.size)
         val content = source.text
@@ -293,6 +302,12 @@ internal class RepositoryBrowser(
             page.section(entry.name + " · " + bytesLabel(entry.size))
             if (download.valid()) page.button("下载文件") { confirm(download) }
             else page.message("此文件没有公开下载链接")
+            if (api.token.isNotBlank() && content != null && entry.size <= MD_LIMIT) {
+                page.button("编辑文件") {
+                    social.fileEditor(api.repo, ref, content, source.sha, entry.path, creating = false)
+                }
+                page.button("删除文件") { social.deleteFile(api.repo, entry.path, ref, source.sha) }
+            }
             if (content.isNullOrEmpty()) {
                 page.message(source.warning ?: "空文件")
                 return
