@@ -208,6 +208,8 @@ internal class RelayDownloader(private val activity: Activity) {
         return if (Build.VERSION.SDK_INT >= 29) mediaStoreTarget(name, mime) else fileTarget(name, mime)
     }
 
+    /** MediaStore.Downloads exists from API 29; older releases use public storage instead. */
+    @android.annotation.TargetApi(29)
     private fun mediaStoreTarget(name: String, mime: String): Target {
         val resolver = activity.contentResolver
         val values = ContentValues().apply {

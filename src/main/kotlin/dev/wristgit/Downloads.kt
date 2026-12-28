@@ -34,7 +34,9 @@ internal class Downloads(private val activity: Activity, state: Bundle?) {
         activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
 
     private fun requestStorage() {
-        activity.requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), STORAGE_REQUEST)
+        if (Build.VERSION.SDK_INT >= 23) {
+            activity.requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), STORAGE_REQUEST)
+        }
     }
 
     fun start(file: Download) {

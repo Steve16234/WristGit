@@ -178,7 +178,9 @@ private fun openRelayTunnel(config: RelayConfig, host: String, track: (Socket) -
             init(null, arrayOf(pinnedTrust(config)), SecureRandom())
         }.socketFactory.createSocket(raw, config.host, config.port, true) as SSLSocket
         track(ssl)
-        ssl.enabledProtocols = ssl.supportedProtocols.filter { it == "TLSv1.2" || it == "TLSv1.3" }.toTypedArray()
+        // Keep only TLS 1.2+ when the platform exposes it; an empty list would fail the handshake.
+        val protocols = ssl.supportedProtocols.filter { it == "TLSv1.2" || it == "TLSv1.3" }
+        if (protocols.isNotEmpty()) ssl.enabledProtocols = protocols.toTypedArray()
         ssl.startHandshake()
         val request = "CONNECT $host:443 HTTP/1.1\r\nHost: $host:443\r\n" +
             "Proxy-Authorization: Bearer ${config.token}\r\n\r\n"

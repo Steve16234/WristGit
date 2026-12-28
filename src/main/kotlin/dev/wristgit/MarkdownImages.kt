@@ -104,7 +104,8 @@ private fun readImageBytes(start: String): ByteArray {
                 continue
             }
             if (code != 200) throw IOException(str(R.string.s_0445, code))
-            if (handle.connection.contentLengthLong > MAX_IMAGE_BYTES) throw IOException(str(R.string.s_0446))
+            val declaredLength = handle.connection.getHeaderField("Content-Length")?.trim()?.toLongOrNull()
+            if (declaredLength != null && declaredLength > MAX_IMAGE_BYTES) throw IOException(str(R.string.s_0446))
             val output = ByteArrayOutputStream()
             val buffer = ByteArray(8192)
             handle.connection.inputStream.use { input ->

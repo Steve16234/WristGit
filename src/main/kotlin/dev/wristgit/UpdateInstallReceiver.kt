@@ -1,5 +1,6 @@
 package dev.wristgit
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,8 @@ import android.widget.Toast
 
 /** Receives the package installer's status for an in-app update. */
 class UpdateInstallReceiver : BroadcastReceiver() {
+    // PackageInstaller constants are inlined at compile time; this receiver only runs on API 21+.
+    @SuppressLint("InlinedApi")
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         when (status) {

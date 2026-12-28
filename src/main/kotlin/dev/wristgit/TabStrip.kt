@@ -14,6 +14,7 @@ import kotlin.math.roundToInt
 internal class TabStrip(context: Context) : LinearLayout(context) {
     private val pill = GradientDrawable()
     private val bounds = RectF()
+    private val underlineBar = RectF()
     private val clip = Path()
     private val selectedPaint = Paint()
     private var ink = 0
@@ -58,8 +59,8 @@ internal class TabStrip(context: Context) : LinearLayout(context) {
             canvas.drawRoundRect(bounds, radius, radius, indicator)
             indicator.color = 0xff0969da.toInt()
             val unit = resources.displayMetrics.density
-            canvas.drawRoundRect(x + step * .18f, bounds.bottom - 2 * unit, x + step * .82f,
-                bounds.bottom, unit, unit, indicator)
+            underlineBar.set(x + step * .18f, bounds.bottom - 2 * unit, x + step * .82f, bounds.bottom)
+            canvas.drawRoundRect(underlineBar, unit, unit, indicator)
         } else pill.draw(canvas)
 
         // Clip the high-contrast text to the pill instead of changing colors at halfway.

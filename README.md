@@ -1,6 +1,6 @@
 # WristGit 0.6.18
 
-面向 Android 5.0 及以上的独立第三方客户端。无需手机配对。请在联网且可用 GitHub API 的设备上使用，旧系统可能有证书兼容问题。
+面向 Android 4.4（API 19）及以上的独立第三方客户端，无需手机配对，请在联网且可用 GitHub API 的设备上使用。Android 7.0 及以下会自动启用 TLS 1.2 并补充 ISRG Root X1 证书以访问 GitHub；受系统 Keystore 限制，Android 6.0 以下登录状态仅保留在内存中，重启应用后需要重新登录。
 
 左右滑动或点击标签切换页面，顶栏固定，滑块随下方内容同步移动。发现页默认按星标列出 Android 主题仓库。搜索支持 GitHub 仓库搜索语法，也可点选手表应用、热门安卓项目或适合新手的仓库。登录后可点「搜代码」搜索全站代码，也可在仓库工具中只搜当前仓库；GitHub 代码搜索仅索引各仓库默认分支。点「清空搜索」后显示最近 5 条搜索，可点「清除搜索记录」清除，记录仅保留在本次会话内。仓库列表分行显示作者和仓库名，并标记已收藏的项目。点仓库进入概览，点左上角箭头或标题返回。收藏仅保存在本机。Issue 和 PR 默认展示最近更新的开放条目，标签页会显示当前筛选与排序，点开查看讨论和管理选项，点「阅读全文」阅读 Markdown 正文。列表默认加载 10 条，匿名访问有频率限制。发现页和搜索结果页可在顶部下拉刷新，也可点击「加载更多」；Issue/PR 标签页可点击「加载更多」。刷新或翻页失败会保留已加载的内容并提示重试，遵守 GitHub 搜索最多 1000 条的限制。
 
@@ -50,11 +50,18 @@
 - **Issue 与 PR**可筛选开放、关闭或全部条目，按更新、创建或评论数排序，并单独预览和设置正文字号。
 - **GitHub 加速线路**内置一条线路，开启后无需填写参数即可使用；也可以切换到自定义线路，输入自己的服务器地址、证书 SHA-256 指纹和访问令牌，保存后点「测试线路」，连接结果会显示在按钮上方。切换线路不会删除自定义配置。内置线路的访问令牌不写入仓库，由构建时的 `WRISTGIT_BUILTIN_RELAY_TOKEN` 环境变量或 Actions Secret 注入；随 APK 分发的令牌可被提取，服务端按 IP 限制同时连接数（每 IP 最多 6 条隧道），不限制总连接数。未配置该变量构建出的 APK 不包含内置令牌，内置线路显示未配置，自定义线路仍可使用。加速服务转发 GitHub API、登录、Actions 日志与产物、release 附件、源码包、原始文件和公开头像流量，GitHub 登录凭据仍通过端到端 HTTPS 加密。开启加速后优先直连 GitHub，直连在传输层失败时自动改走线路，并在一分钟内让同一域名后续请求直接走线路；写入类请求只走当前首选线路，不在失败后重放；登录设备码请求会在传输失败后改走线路。成功的连接会保持复用，同一主机后续请求不再重复握手。头像、release 附件、源码包、单文件和 Actions 产物同样直连优先、失败改走线路；确认页也可改用系统网络下载。自建服务端：[部署说明（中英双语）](relay/README.md)。Android 6.0 及以上支持加密保存自定义线路令牌，不支持时仅保留在内存。
 - **隐私与数据**可设置禁止截屏、设备码等待时常亮、退出登录前确认。恢复默认设置会清除自定义加速线路配置与访问令牌，保留登录状态和收藏。清空收藏需另行确认，会移除所有账号共用的本地收藏。
-- **关于与更新**：「关于」显示当前版本，可手动点「检查更新」。应用启动时会自动检查 GitHub 最新发行版；发现新版本时提示版本号和更新说明，可选择「立即更新」「稍后」或「忽略此版本」。更新包优先从内置更新服务器（154.222.27.191:14313，固定证书）下载，失败时回退 GitHub Releases；下载完成后由系统安装器确认安装，安装完成后重新打开应用生效；首次安装需要允许「安装未知应用」。检查更新不需要登录，也不发送登录令牌；自动检查失败时不会提示，不影响正常使用。
+- **关于与更新**：「关于」显示当前版本，可手动点「检查更新」。应用启动时会自动检查 GitHub 最新发行版；发现新版本时提示版本号和更新说明，可选择「立即更新」「稍后」或「忽略此版本」。更新包优先从内置更新服务器（154.222.27.191:14313，固定证书）下载，失败时回退 GitHub Releases；下载完成后由系统安装器确认安装，安装完成后重新打开应用生效。Android 4.4 会把更新包保存到公共 Download 目录后打开系统安装器，Android 5.0 及以上使用系统安装器会话；Android 4.4/5.0 需要先在系统设置中允许「未知来源」应用安装，Android 8.0 及以上首次安装需要允许「安装未知应用」。检查更新不需要登录，也不发送登录令牌；自动检查失败时不会提示，不影响正常使用。
+
+## 系统兼容性
+
+- **Android 4.4 / 4.4W（API 19–20）**：主题降级为系统 Holo 样式；水波纹、状态栏自定义颜色、卡片阴影等 Material 效果不可用，改为静态按压样式；下载和更新安装通过公共 Download 目录与系统安装器完成；自动启用 TLS 1.2 并补充 ISRG Root X1 根证书。
+- **Android 5.0–5.1（API 21–22）**：使用 Material 主题，功能与动画完整可用；登录状态仅保存在内存中；自动启用 TLS 1.2 并补充 ISRG Root X1 根证书；更新安装使用系统包安装器会话。
+- **Android 6.0–7.0（API 23–24）**：首次下载需授予存储权限；登录凭据使用 Android Keystore 加密保存；自动启用 TLS 1.2 并补充 ISRG Root X1 根证书。
+- **Android 7.1 及以上（API 25+）**：使用系统默认 TLS 与根证书，无需额外补充；Android 8.0 及以上更新安装需允许「安装未知应用」，并可调节表冠滚动步长。
 
 ## 构建
 从 [GitHub Releases](https://github.com/Steve16234/WristGit/releases/latest) 下载最新固定签名的正式版 APK。也可以打开 [Android APK](https://github.com/Steve16234/WristGit/actions/workflows/android.yml) → 最近成功的运行 → Artifacts → WristGit-release，解压后安装。main 分支构建并验签成功后，CI 根据实际 APK 的版本自动创建 `v<versionName>` Release，例如 `v0.6.4`。同版本的 Release 不会被覆盖；发布新版本前递增 `versionName` 和 `versionCode`。CI 从仓库 Actions Secrets 读取 `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD` 和可选的 `KEY_PASSWORD`（与密钥库密码相同可省略），签名证书别名为 `release`。构建前后均验证固定证书的 SHA-256 指纹；缺少凭据、签名不匹配或测试失败时不会上传 APK。签名密钥和密码不会写入仓库。
-本地可用 JDK 17、Android SDK 35 和 Gradle 8.9 在本目录运行 gradle assembleDebug。输出在 build/outputs/apk/debug/。本地正式版构建使用相同的 `WRISTGIT_KEYSTORE_PATH`、`KEYSTORE_PASSWORD` 和可选 `KEY_PASSWORD` 环境变量，运行 `gradle assembleRelease`；切勿提交密钥文件或密码。正式版默认启用 R8 代码混淆与资源压缩，映射文件位于 `build/outputs/mapping/release/mapping.txt`，CI 也会将其作为 `WristGit-mapping` 产物上传，用于还原混淆后的崩溃堆栈。未附 Gradle Wrapper。
+项目最低支持 Android 4.4（minSdk 19），编译使用 Android SDK 35、目标版本 34。本地可用 JDK 17、Android SDK 35 和 Gradle 8.9 在本目录运行 gradle assembleDebug。输出在 build/outputs/apk/debug/。本地正式版构建使用相同的 `WRISTGIT_KEYSTORE_PATH`、`KEYSTORE_PASSWORD` 和可选 `KEY_PASSWORD` 环境变量，运行 `gradle assembleRelease`；切勿提交密钥文件或密码。正式版默认启用 R8 代码混淆与资源压缩，映射文件位于 `build/outputs/mapping/release/mapping.txt`，CI 也会将其作为 `WristGit-mapping` 产物上传，用于还原混淆后的崩溃堆栈。未附 Gradle Wrapper。
 构建带内置线路的 APK 时设置 `WRISTGIT_BUILTIN_RELAY_TOKEN`（64 位十六进制访问令牌）；本地用环境变量，GitHub Actions 用同名 Secret。该值不会写入源码或日志；不要提交到仓库。未设置时仍可编译，内置线路显示未配置。main 分支发布新版本后，CI 会用该令牌把 APK 上传到更新服务器（`https://154.222.27.191:14313/update/WristGit-<版本>.apk`，证书为仓库中的 `relay/update-cert.pem`）；上传失败只给出警告，应用会回退 GitHub Releases。
 应用源码使用 Kotlin，位于 `src/main/kotlin/dev/wristgit/`，界面文字集中在 `src/main/res/values/strings.xml`。运行 `gradle testDebugUnitTest` 可在本地运行单元测试，覆盖设备码授权轮询、圆屏缩放、偏好设置、查询参数、加速线路与下载、头像、Markdown 编辑、应用内更新和 Actions 流程图等逻辑，无需连接手表或使用 GitHub 凭据。默认不访问网络；设置 `WRISTGIT_LIVE_TEST` 时额外执行更新源的实网测试，设置 `WRISTGIT_RELAY_TOKEN` 时额外执行经内置线路的实网测试。
 
@@ -67,7 +74,7 @@
 - **OAuth 设备码登录**。在手表上选择「我的 → 登录 GitHub」，在手机上打开 [github.com/login/device](https://github.com/login/device)，输入手表显示的设备码，核对应用名称 WristGit 后授权。手表会自动显示账号。请保留授权页，切换标签会取消登录。一次请求 `repo`、`user`、`notifications`、`gist`、`workflow`、`read:org`、`project`。运行 Actions 所需的 `repo` 同时授予公开和私有仓库的广泛读写权限。发现和搜索仅展示公开仓库。私有仓库在工作台单独展示。已有账号可在「我的 → 账号管理 → 重新授权常用功能」更新授权，无需先退出。令牌到期后需重新登录。
 - **令牌登录**。在 [GitHub 设置](https://github.com/settings/personal-access-tokens/new) 创建短期 fine-grained token，仅选择所需公开仓库；浏览用只读权限，发布 Issue 可为选定仓库授予 Issues: write。在手表输入该令牌，应用通过 GitHub /user 验证身份。不要将凭据发给任何人。请勿授予不必要的权限或私有仓库访问权限。
 
-凭据只通过 HTTPS 发往 GitHub。Android 6.0 及以上使用 Android Keystore 和 AES-GCM 保存凭据，系统不支持时仅保留在内存中。退出登录清除本机登录状态。如需撤销授权，请到 GitHub 设置中撤销 OAuth 授权或删除对应令牌。旧版 Android 设备可能不支持 GitHub 所需的 TLS 或证书。
+凭据只通过 HTTPS 发往 GitHub。Android 6.0 及以上使用 Android Keystore 和 AES-GCM 保存凭据，系统不支持时仅保留在内存中；Android 6.0 以下仅保存在内存中，退出应用后需要重新登录。退出登录清除本机登录状态。如需撤销授权，请到 GitHub 设置中撤销 OAuth 授权或删除对应令牌。Android 7.0 及以下会自动启用 TLS 1.2 并补充 ISRG Root X1 证书；如果设备系统被厂商大幅修改或缺少必要加密套件，仍可能无法访问 GitHub。
 
 ## 发布 Issue
 

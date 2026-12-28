@@ -166,7 +166,10 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     }
 
     private fun View.tap(fill: Int, radius: Int, action: () -> Unit) {
-        background = RippleDrawable(ColorStateList.valueOf((light and 0xffffff) or 0x44000000), shape(fill, radius), null)
+        // RippleDrawable needs API 21; Android 4.4 keeps the plain rounded shape.
+        background = if (Build.VERSION.SDK_INT >= 21) {
+            RippleDrawable(ColorStateList.valueOf((light and 0xffffff) or 0x44000000), shape(fill, radius), null)
+        } else shape(fill, radius)
         isFocusable = true
         setOnClickListener {
             if (haptics) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -246,8 +249,10 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             count = 0
             fun tile(item: Shortcut, highlighted: Boolean): TextView {
                 val pinned = item.id in pins
-                val icon = context.getDrawable(item.icon)!!.mutate().apply {
-                    setTint(if (day) { if (highlighted) light else muted } else if (highlighted) ink else light)
+                val iconTint = if (day) { if (highlighted) light else muted } else if (highlighted) ink else light
+                val icon = context.resources.getDrawable(item.icon)!!.mutate().apply {
+                    if (Build.VERSION.SDK_INT >= 21) setTint(iconTint)
+                    else setColorFilter(iconTint, android.graphics.PorterDuff.Mode.SRC_IN)
                     setBounds(0, 0, dp(18), dp(18))
                 }
                 return text(item.label, 13, if (highlighted && !day) ink else primaryTextColor, true).apply {
@@ -426,7 +431,11 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             gravity = Gravity.CENTER
             minimumHeight = dp(58)
             addView(ProgressBar(context).apply {
-                indeterminateTintList = ColorStateList.valueOf(accent)
+                if (Build.VERSION.SDK_INT >= 21) {
+                    indeterminateTintList = ColorStateList.valueOf(accent)
+                } else {
+                    indeterminateDrawable?.setColorFilter(accent, android.graphics.PorterDuff.Mode.SRC_IN)
+                }
             }, LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(7) })
             addView(text(title, 12, muted))
         }
@@ -638,8 +647,10 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             val card = LinearLayout(context).apply {
                 orientation = VERTICAL
                 background = shape(surface, 14).apply { setStroke(dp(1), border) }
-                clipToOutline = true
-                if (day) elevation = dp(1).toFloat()
+                if (Build.VERSION.SDK_INT >= 21) {
+                    clipToOutline = true
+                    if (day) elevation = dp(1).toFloat()
+                }
             }
             for (index in group.jobs) {
                 val job = graph.nodes[index].job
@@ -659,9 +670,11 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                     setPadding(dp(8), dp(5), dp(8), dp(5))
                     contentDescription = if (duration.isNotEmpty()) str(R.string.job_desc_duration, name, runState(job), duration)
                         else str(R.string.job_desc_short, name, runState(job))
-                    background = RippleDrawable(
-                        ColorStateList.valueOf((light and 0xffffff) or 0x33000000), null, null
-                    )
+                    if (Build.VERSION.SDK_INT >= 21) {
+                        background = RippleDrawable(
+                            ColorStateList.valueOf((light and 0xffffff) or 0x33000000), null, null
+                        )
+                    }
                     isFocusable = true
                     setOnClickListener {
                         if (haptics) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)

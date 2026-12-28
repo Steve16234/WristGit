@@ -82,8 +82,11 @@ class MainActivity : Activity() {
         val status = if (day && android.os.Build.VERSION.SDK_INT >= 23) android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else 0
         val nav = if (day && android.os.Build.VERSION.SDK_INT >= 26) android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
         window.decorView.systemUiVisibility = status or nav
-        window.statusBarColor = if (status != 0) 0xfff6f8fa.toInt() else android.graphics.Color.BLACK
-        window.navigationBarColor = if (nav != 0) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+        // Window bar colors arrived in API 21; Android 4.4 keeps the system defaults.
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            window.statusBarColor = if (status != 0) 0xfff6f8fa.toInt() else android.graphics.Color.BLACK
+            window.navigationBarColor = if (nav != 0) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+        }
         GitHub.configureRelay(prefs[Options.acceleration], prefs.relayConfig())
         pager.swipeEnabled = prefs[Options.swipe]
         pager.animationScale = prefs[Options.animation] / 100f

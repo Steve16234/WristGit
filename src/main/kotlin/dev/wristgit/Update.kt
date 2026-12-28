@@ -1,11 +1,13 @@
 package dev.wristgit
 
+import android.annotation.TargetApi
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.Settings
 import org.json.JSONObject
 import java.io.File
@@ -246,7 +248,7 @@ internal class UpdateInstaller(private val activity: Activity, private val execu
         }
         val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), SecureRandom()) }
         val connection = URL(url).openConnection() as HttpsURLConnection
-        connection.sslSocketFactory = context.socketFactory
+        connection.sslSocketFactory = LegacyTls.modernProtocols(context.socketFactory)
         // The pinned certificate authenticates the server; the host is a fixed IP literal.
         connection.hostnameVerifier = HostnameVerifier { _, _ -> true }
         connection.connectTimeout = 9000
@@ -268,6 +270,15 @@ internal class UpdateInstaller(private val activity: Activity, private val execu
             onFinished(false)
             return
         }
+        if (Build.VERSION.SDK_INT < 21) {
+            installLegacy(file, onMessage, onFinished)
+            return
+        }
+        installWithSession(file, onMessage, onFinished)
+    }
+
+    @TargetApi(21)
+    private fun installWithSession(file: File, onMessage: (String) -> Unit, onFinished: (Boolean) -> Unit) {
         if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
             onMessage(str(R.string.s_0745))
             runCatching {
@@ -303,6 +314,39 @@ internal class UpdateInstaller(private val activity: Activity, private val execu
                 onFinished(true)
             } catch (e: Exception) {
                 runCatching { installer.abandonSession(sessionId) }
+                onMessage(str(R.string.s_0747, (userMessage(e))))
+                onFinished(false)
+            }
+        }
+    }
+
+    /**
+     * Android 4.4 has no PackageInstaller session API. Copy the APK into the shared Download
+     * folder, where the system installer can read it (WRITE_EXTERNAL_STORAGE is granted at
+     * install time on API 19-22), then open it with the package viewer.
+     * Delete once minSdk >= 21.
+     */
+    private fun installLegacy(file: File, onMessage: (String) -> Unit, onFinished: (Boolean) -> Unit) {
+        executor.execute {
+            try {
+                val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!folder.exists() && !folder.mkdirs()) throw IOException(str(R.string.s_0580))
+                val target = File(folder, file.name)
+                file.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                activity.runOnUiThread {
+                    try {
+                        val intent = Intent(Intent.ACTION_VIEW)
+                            .setDataAndType(Uri.fromFile(target), "application/vnd.android.package-archive")
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        activity.startActivity(intent)
+                        onMessage(str(R.string.s_0385))
+                        onFinished(true)
+                    } catch (e: Exception) {
+                        onMessage(str(R.string.s_0747, (userMessage(e))))
+                        onFinished(false)
+                    }
+                }
+            } catch (e: Exception) {
                 onMessage(str(R.string.s_0747, (userMessage(e))))
                 onFinished(false)
             }

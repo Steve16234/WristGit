@@ -1,18 +1,11 @@
 <resources>
-    <style name="WristDarkTheme" parent="android:style/Theme.Material.NoActionBar">
+    <!-- Android 4.4 (API 19-20): Material themes need API 21, use the built-in Holo fallback. -->
+    <style name="WristDarkTheme" parent="android:style/Theme.Holo.NoActionBar">
         <item name="android:windowBackground">#000000</item>
-        <item name="android:statusBarColor">#000000</item>
-        <item name="android:navigationBarColor">#000000</item>
-        <item name="android:colorAccent">#3FB950</item>
-        <item name="android:colorControlHighlight">#447EE787</item>
         <item name="android:textColorPrimary">#E6EDF3</item>
     </style>
-    <style name="WristTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="WristTheme" parent="android:style/Theme.Holo.Light.NoActionBar">
         <item name="android:windowBackground">#FFFFFF</item>
-        <item name="android:statusBarColor">#1F2328</item>
-        <item name="android:navigationBarColor">#1F2328</item>
-        <item name="android:colorAccent">#0969DA</item>
-        <item name="android:colorControlHighlight">#260969DA</item>
         <item name="android:textColorPrimary">#1F2328</item>
         <item name="android:textColorSecondary">#59636E</item>
     </style>
