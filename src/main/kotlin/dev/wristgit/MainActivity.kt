@@ -484,10 +484,9 @@ class MainActivity : Activity() {
             )
             page.message("长按快捷入口置顶，最多两个", 12)
         } else {
-            page.button("登录 GitHub", primary = true) {
-                loginForm(true, githubApp = appClientId() != null)
-            }
-            page.message(if (appClientId() == null) "授权范围包括私有仓库、个人资料和工作流等" else "用手机确认 GitHub App 权限", 12)
+            page.button("令牌登录", primary = true) { loginForm(false) }
+            page.button("账号授权登录") { loginForm(true, githubApp = appClientId() != null) }
+            page.message("没有手机也能用：令牌登录粘贴 GitHub Token 即可；账号授权需要在网页上确认权限", 12)
         }
         if (session.token.isBlank()) page.setting("本地收藏", favorites.all.size.toString(),
             icon = R.drawable.ic_star, action = ::savedRepositories)
@@ -702,7 +701,8 @@ class MainActivity : Activity() {
             return
         }
         val prompt = if (githubApp) "输入已启用 Device Flow 的 GitHub App Client ID（Iv 开头）。请勿填写 App ID、密钥或令牌。"
-            else if (device) "输入已开启设备流的 OAuth App Client ID" else "请使用仅授权所需功能的令牌。按需开启 Issues、Pull requests 或 Actions 写入权限。请勿输入密码"
+            else if (device) "输入已开启设备流的 OAuth App Client ID"
+            else "在 GitHub 网页 Settings → Developer settings → Personal access tokens 生成令牌后粘贴到这里。按需开启仓库、Issues、Pull requests、Actions 权限；请勿输入密码"
         page.message(prompt)
         val input = EditText(this).apply {
             setSingleLine()
