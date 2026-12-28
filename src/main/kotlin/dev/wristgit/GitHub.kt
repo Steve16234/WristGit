@@ -14,6 +14,15 @@ internal object GitHub {
     val accelerationEnabled get() = relay.enabled
 
     fun configureRelay(enabled: Boolean, config: RelayConfig?) {
+        val current = relay
+        val unchanged = current.enabled == enabled && when {
+            current.config == null -> config == null
+            config == null -> false
+            else -> current.config.matches(config)
+        }
+        // Opening settings or returning from a login page re-applies preferences; keep the
+        // remembered direct failure so the route plan is not reset on every UI action.
+        if (unchanged) return
         relay = RelayState(enabled, config)
         routeHealth.reset()
         if (!enabled || config == null) RelayProxy.shutdown()
@@ -36,7 +45,9 @@ internal object GitHub {
         JSONArray(request("https://api.github.com$path", token = token))
 
     fun post(endpoint: String, form: String) =
-        JSONObject(request("https://github.com/login/$endpoint", form = form))
+        // Device Flow requests only exchange a short-lived code; retrying on the other route
+        // after a transport failure cannot duplicate a repository write.
+        JSONObject(request("https://github.com/login/$endpoint", form = form, idempotent = true))
 
     fun createIssue(repo: String, token: String, draft: IssueDraft): Int =
         publishIssue(repo, token, draft, ::get) { path, auth, payload ->
@@ -81,10 +92,11 @@ internal object GitHub {
 
     private fun request(url: String, token: String = "", form: String? = null,
                         json: String? = null, route: RelayState = relay, dispatch: Boolean = false,
-                        method: String? = null, probe: Boolean = false, forceRelay: Boolean = false): String {
+                        method: String? = null, probe: Boolean = false, forceRelay: Boolean = false,
+                        idempotent: Boolean = false): String {
         val target = URL(url)
         val host = target.host
-        val retryable = method == null && form == null && json == null
+        val retryable = idempotent || (method == null && form == null && json == null)
         val plan = when {
             forceRelay -> listOf(Route.RELAY)
             !route.enabled -> listOf(Route.DIRECT)

@@ -754,6 +754,7 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 val message = when (e) {
                     is LoginError, is GitHub.Unauthorized -> e.message.orEmpty()
+                    is IOException -> errorHint(e)
                     else -> "连接失败，请检查网络及授权设置"
                 }
                 update(id) {

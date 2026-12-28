@@ -25,6 +25,24 @@ class RouteTest {
         assertEquals(listOf(Route.DIRECT, Route.RELAY), health.plan("api.github.com", retryable = true))
     }
 
+    @Test fun reapplyingSameRelayKeepsRouteHealthButNewConfigResetsIt() {
+        val token = "cd".repeat(32)
+        val first = RelayConfig.parse("relay-a.example:443", "ab".repeat(32), token)
+        val second = RelayConfig.parse("relay-b.example:443", "ef".repeat(32), token)
+        try {
+            GitHub.configureRelay(true, first)
+            GitHub.recordRoute("api.github.com", Route.DIRECT, success = false)
+            assertEquals(listOf(Route.RELAY, Route.DIRECT), GitHub.routePlan("api.github.com", retryable = true))
+            // Returning from login or opening settings must not forget the failed direct route.
+            GitHub.configureRelay(true, first)
+            assertEquals(listOf(Route.RELAY, Route.DIRECT), GitHub.routePlan("api.github.com", retryable = true))
+            GitHub.configureRelay(true, second)
+            assertEquals(listOf(Route.DIRECT, Route.RELAY), GitHub.routePlan("api.github.com", retryable = true))
+        } finally {
+            GitHub.configureRelay(false, null)
+        }
+    }
+
     @Test fun failuresAndSuccessesOnlyTrackDirectRoute() {
         var now = 1_000L
         val health = RouteHealth(clock = { now }, cooldown = 60_000L)
