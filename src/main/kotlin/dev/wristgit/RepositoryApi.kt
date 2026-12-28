@@ -118,6 +118,8 @@ internal class RepositoryApi(val repo: String, val token: String) {
 
     fun info() = GitHub.get("/repos/$repo", token)
 
+    fun languages() = GitHub.get("/repos/$repo/languages", token)
+
     fun directory(path: String, ref: String?) = parseDirectory(GitHub.list(contentsPath(repo, path, ref), token))
 
     fun file(entry: Entry, ref: String?): SourceFile {

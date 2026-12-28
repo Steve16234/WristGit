@@ -377,6 +377,19 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         return row
     }
 
+    /** A read-only legend row for language shares: color dot, name, percentage. */
+    fun legend(color: Int, title: String, value: String) {
+        val row = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(11), dp(4), dp(11), dp(4))
+        }
+        row.addView(View(context).apply { background = shape(color, 20) },
+            LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) })
+        row.addView(text(title, 13, primaryTextColor, true), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(text(value, 12, secondaryColor))
+        append(row, 2)
+    }
+
     fun resetBody() {
         rows.removeAllViews()
         body.scrollTo(0, 0)

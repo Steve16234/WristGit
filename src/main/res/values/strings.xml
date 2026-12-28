@@ -834,6 +834,8 @@
     <string name="tag_fork">Fork</string>
     <string name="repo_fork_from">"Fork 自 %1$s"</string>
     <string name="repo_upstream">"前往"</string>
+    <string name="repo_languages">"语言"</string>
+    <string name="repo_languages_other">"其他"</string>
     <string name="confirm_title">"%1$s？"</string>
     <string name="list_separator">、</string>
     <string name="more_suffix">"%1$s …"</string>

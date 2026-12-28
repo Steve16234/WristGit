@@ -2,6 +2,7 @@ package dev.wristgit
 
 import android.app.Activity
 import android.view.View
+import java.util.Locale
 import java.util.concurrent.Executor
 
 internal fun SourceFile.readmePreview(): String? {
@@ -29,9 +30,12 @@ internal fun TerminalPage.inlineReadme(
         val status = loading(str(R.string.s_0281))
         pool.execute {
             val result = runCatching { api.readme() }
-            // Only the repository overview passes openRepo, so other README views make no extra request.
+            // Only the repository overview passes openRepo, so only it checks for an upstream.
             val upstream = openRepo?.let { runCatching { parseUpstream(api.info()) }.getOrNull() }
                 ?.takeIf { it != api.repo }
+            val languages = if (result.isSuccess) {
+                runCatching { languageShares(api.languages()) }.getOrNull().orEmpty()
+            } else emptyList()
             val file = result.getOrNull()
             val preview = file?.readmePreview()
             val base = file?.entry?.url?.takeIf { Download("README", it).valid() }
@@ -71,6 +75,17 @@ internal fun TerminalPage.inlineReadme(
                             if (file.text.orEmpty().length > preview.length) message(str(R.string.s_0285))
                         }
                         if (openFile != null) button(str(R.string.s_0286)) { openFile(file) }
+                        if (languages.isNotEmpty()) {
+                            section(str(R.string.repo_languages))
+                            append(LanguageBar(context, languages.map { it.color }, languages.map { it.percent }), 4)
+                            for (share in languages) {
+                                legend(
+                                    share.color,
+                                    share.name.ifEmpty { str(R.string.repo_languages_other) },
+                                    String.format(Locale.ROOT, "%.1f%%", share.percent)
+                                )
+                            }
+                        }
                     }
                 }
             }
