@@ -241,7 +241,7 @@ internal fun RepositoryBrowser.openMarkdownEditor(
             val renderer = markdownRenderer(activity, null, Preferences(page.context)[Options.palette].light)
             pool.execute {
                 val parsed = try {
-                    renderer.toMarkdown(content.text)
+                    renderer.toMarkdown(markdownHtmlImages(content.text))
                 } catch (_: Exception) {
                     null
                 } catch (_: StackOverflowError) {

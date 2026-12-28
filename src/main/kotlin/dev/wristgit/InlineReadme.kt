@@ -31,7 +31,7 @@ internal fun TerminalPage.inlineReadme(
         val base = file?.entry?.url?.takeIf { Download("README", it).valid() }
         val rendered = if (preview != null && file?.markdown == true) runCatching {
             val renderer = markdownRenderer(activity, base, accent)
-            renderer to renderer.toMarkdown(preview)
+            renderer to renderer.toMarkdown(markdownHtmlImages(preview))
         }.getOrNull() else null
         activity.runOnUiThread {
             if (activity.isFinishing || activity.isDestroyed || !active()) return@runOnUiThread

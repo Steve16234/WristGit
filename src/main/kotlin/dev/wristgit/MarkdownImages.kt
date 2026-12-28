@@ -40,13 +40,28 @@ internal fun imageHostAllowed(host: String): Boolean {
     return host.contains('.')
 }
 
+private val githubWebPath = Regex("^/([^/]+)/([^/]+)/(?:raw|blob)/(.+)$")
+
+/** GitHub READMEs often reference repo files with site-relative paths such as /owner/repo/raw/main/a.png. */
+private fun rewriteGithubWebPath(base: String?, value: String): String? {
+    if (base == null || !value.startsWith("/") || value.startsWith("//")) return null
+    val baseHost = runCatching { URI(base).host?.lowercase() }.getOrNull()
+    if (baseHost !in setOf("raw.githubusercontent.com", "github.com")) return null
+    val path = value.substringBefore('?').substringBefore('#')
+    val match = githubWebPath.matchEntire(path) ?: return null
+    val query = value.substringAfter('?', "").takeIf { '?' in value }?.let { "?$it" }.orEmpty()
+    val rest = match.groupValues[3]
+    return "https://raw.githubusercontent.com/${match.groupValues[1]}/${match.groupValues[2]}/$rest$query"
+}
+
 /**
  * Resolves a markdown image destination against [base] and keeps only HTTPS URLs.
- * GitHub blob/raw page URLs are rewritten to raw.githubusercontent.com.
+ * GitHub blob/raw page URLs and site-relative repo paths are rewritten to raw.githubusercontent.com.
  */
 internal fun markdownImageUrl(base: String?, destination: String): String? {
-    val value = destination.trim().replace(" ", "%20")
-    if (value.isEmpty()) return null
+    val trimmed = destination.trim()
+    if (trimmed.isEmpty()) return null
+    val value = (rewriteGithubWebPath(base, trimmed) ?: trimmed).replace(" ", "%20")
     val parsed = try { URI(value) } catch (_: Exception) { return null }
     val resolved = try {
         if (parsed.isAbsolute) parsed else if (base != null) URI(base).resolve(parsed) else return null
@@ -70,6 +85,49 @@ internal fun markdownImageUrl(base: String?, destination: String): String? {
         }
     }
     return resolved.toASCIIString()
+}
+
+private val htmlImageTag = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val htmlEntity = Regex("&#(?:x([0-9a-fA-F]+)|([0-9]+));")
+
+private fun decodeHtmlAttribute(value: String): String {
+    if ('&' !in value) return value
+    return htmlEntity.replace(
+        value.replace("&amp;", "&").replace("&quot;", "\"").replace("&apos;", "'")
+            .replace("&lt;", "<").replace("&gt;", ">")
+    ) { match ->
+        val code = match.groupValues[1].takeIf { it.isNotEmpty() }?.toIntOrNull(16)
+            ?: match.groupValues[2].toIntOrNull()
+        if (code != null && code in 32..0x10ffff && code !in 0xd800..0xdfff) String(Character.toChars(code))
+        else match.value
+    }
+}
+
+private fun htmlAttribute(tag: String, name: String): String? {
+    val match = Regex("\\s" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'=<>`]+))",
+        RegexOption.IGNORE_CASE).find(tag) ?: return null
+    return match.groupValues.drop(1).firstOrNull { it.isNotEmpty() } ?: ""
+}
+
+/**
+ * Markwon has no HTML plugin, so raw <img> tags used by many READMEs are dropped.
+ * Turn them into standalone Markdown images; blank lines also detach them from surrounding
+ * HTML blocks so the Markdown parser actually visits the generated image.
+ */
+internal fun markdownHtmlImages(text: String): String {
+    if (!text.contains("<img", ignoreCase = true)) return text
+    return htmlImageTag.replace(text) { match ->
+        val tag = match.value
+        val src = decodeHtmlAttribute(htmlAttribute(tag, "src").orEmpty()).trim()
+        if (src.isEmpty()) return@replace ""
+        val alt = decodeHtmlAttribute(htmlAttribute(tag, "alt").orEmpty())
+            .replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+            .replace("\r", " ").replace("\n", " ")
+        val destination = if (src.any { it.isWhitespace() || it in "()<>\"" }) {
+            "<" + src.replace("<", "%3C").replace(">", "%3E").replace("\"", "%22") + ">"
+        } else src
+        "\n\n![$alt]($destination)\n\n"
+    }
 }
 
 /** Stops the inherited Markwon network handler from bypassing the relay/direct routing. */

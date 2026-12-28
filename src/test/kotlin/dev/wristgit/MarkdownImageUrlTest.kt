@@ -3,9 +3,11 @@ package dev.wristgit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class MarkdownImageUrlTest {
+class MarkdownImageUrlTest {
+
     companion object {
         init { TestTexts.install() }
     }
@@ -56,6 +58,35 @@ class MarkdownImageUrlTest {
         assertNull(markdownImageUrl(null, "https://127.0.0.1/a.png"))
         assertNull(markdownImageUrl(null, "https://example.com:8443/a.png"))
         assertNull(markdownImageUrl(null, ""))
+    }
+
+    @Test fun rewritesGithubSiteRelativeImagePaths() {
+        assertEquals(
+            "https://raw.githubusercontent.com/owner/repo/main/png/%E6%8E%A8%E8%8D%90.png",
+            markdownImageUrl(readme, "/owner/repo/raw/main/png/推荐.png")
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/owner/repo/main/demo.png",
+            markdownImageUrl(readme, "/owner/repo/blob/main/demo.png")
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/owner/repo/main/demo.png?raw=true",
+            markdownImageUrl(readme, "/owner/repo/raw/main/demo.png?raw=true")
+        )
+    }
+
+    @Test fun convertsHtmlImagesToMarkdown() {
+        val html = """<div align="center">
+  <a href="/owner/repo/blob/main/png/a.png"><img src="/owner/repo/raw/main/png/推荐.png" width="32%" alt="推荐页"></a>
+  <img src='https://example.com/a b.png?x=1&amp;y=2' alt="a]b">
+  <img data-src="https://wrong.example/x.png">
+</div>"""
+        val markdown = markdownHtmlImages(html)
+        assertTrue(markdown.contains("![推荐页](/owner/repo/raw/main/png/推荐.png)"))
+        assertTrue(markdown.contains("![a\\]b](<https://example.com/a b.png?x=1&y=2>)"))
+        assertFalse(markdown.contains("wrong.example"))
+        assertFalse(markdown.contains("<img"))
+        assertEquals("plain text", markdownHtmlImages("plain text"))
     }
 
     @Test fun hostRules() {

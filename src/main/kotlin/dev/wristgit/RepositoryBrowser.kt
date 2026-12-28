@@ -337,7 +337,7 @@ internal class RepositoryBrowser(
         val renderer = markdownRenderer(activity, base, accent)
         load(page, {
             try {
-                renderer.toMarkdown(text.take(MD_LIMIT))
+                renderer.toMarkdown(markdownHtmlImages(text.take(MD_LIMIT)))
             } catch (_: Exception) {
                 null
             } catch (_: StackOverflowError) {
