@@ -184,7 +184,7 @@ internal class RunScreen(
                         var index = pages.lastIndex
                         fun display(next: Int) {
                             index = next.coerceIn(0, pages.lastIndex)
-                            label.text = str(R.string.s_0664, (index + 1), (pages.size)) + if (log.clipped) str(R.string.s_0665) else ""
+                            label.text = str(R.string.log_page_note, (index + 1), (pages.size), if (log.clipped) str(R.string.s_0665) else "")
                             output.text = pages[index].value
                             page.body.scrollTo(0, 0)
                         }

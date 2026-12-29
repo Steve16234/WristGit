@@ -37,6 +37,7 @@ internal fun md3Bezier(input: Float, curve: FloatArray): Float =
 /** Material Design 3 motion tokens: durations, easing curves and state layer opacity. */
 internal object Md3Motion {
     const val SHORT2 = 150L
+    const val SHORT3 = 200L
     const val SHORT4 = 250L
     const val MEDIUM1 = 300L
 
@@ -48,6 +49,7 @@ internal object Md3Motion {
     val enter = Easing(EMPHASIZED_DECELERATE)
     val exit = Easing(EMPHASIZED_ACCELERATE)
     val standard = Easing(EMPHASIZED)
+    val spring = Md3Spring.EXPRESSIVE
 
     fun duration(base: Long, scale: Float): Long =
         if (scale <= 0f) 0L else (base * scale).roundToLong().coerceAtLeast(1L)
@@ -59,5 +61,53 @@ internal object Md3Motion {
     class Easing(private val curve: FloatArray) : Interpolator {
         override fun getInterpolation(input: Float): Float =
             md3Bezier(input, curve[0], curve[1], curve[2], curve[3])
+    }
+}
+
+/**
+ * Damped harmonic spring behind Material 3 Expressive spatial motion.
+ * Pre-samples the physical solution once so it can be used as an Interpolator.
+ */
+internal class Md3Spring(
+    stiffness: Float = 300f,
+    damping: Float = 26f,
+    mass: Float = 1f,
+    settleMs: Long = 450L
+) : Interpolator {
+    private val samples = FloatArray(STEPS + 1)
+
+    init {
+        var x = 0f
+        var v = 0f
+        val dt = settleMs / 1000f / STEPS
+        for (i in 0..STEPS) {
+            samples[i] = x
+            val accel = (-stiffness * (x - 1f) - damping * v) / mass
+            v += accel * dt
+            x += v * dt
+        }
+        // Align the tail to 1 without flattening the physical overshoot.
+        val residual = 1f - samples[STEPS]
+        for (i in 0..STEPS) samples[i] += residual * (i.toFloat() / STEPS)
+        samples[STEPS] = 1f
+    }
+
+    override fun getInterpolation(input: Float): Float {
+        if (input <= 0f) return 0f
+        if (input >= 1f) return 1f
+        val pos = input * STEPS
+        val i = pos.toInt().coerceIn(0, STEPS - 1)
+        val f = pos - i
+        return samples[i] + (samples[i + 1] - samples[i]) * f
+    }
+
+    companion object {
+        private const val STEPS = 120
+
+        /** Light overshoot (~3%) for expressive spatial transitions. */
+        val EXPRESSIVE = Md3Spring(300f, 26f, 1f, 450L)
+
+        /** Critically damped, no overshoot, for functional transitions. */
+        val STANDARD = Md3Spring(380f, 40f, 1f, 400L)
     }
 }

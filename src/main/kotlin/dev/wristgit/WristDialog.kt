@@ -1,5 +1,7 @@
 package dev.wristgit
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
@@ -251,6 +253,37 @@ internal class WristDialog(
             scroll.requestLayout()
         }
         scroll.scrollTo(0, 0)
+        // M3 Expressive: alpha fades with an effect curve, spatial scale/offset uses a spring.
+        val duration = Md3Motion.duration(Md3Motion.MEDIUM1, animationScale)
+        if (duration > 0L) {
+            ObjectAnimator.ofFloat(root, "alpha", 0f, 1f).apply {
+                this.duration = duration
+                interpolator = Md3Motion.enter
+                start()
+            }
+            root.scaleX = 0.9f
+            root.scaleY = 0.9f
+            root.translationY = dp(8).toFloat()
+            root.animate().scaleX(1f).scaleY(1f).translationY(0f)
+                .setDuration(duration).setInterpolator(Md3Motion.spring).start()
+            // Scrim fades in with the effect curve, matching Material dialogs.
+            val attrs = window?.attributes
+            if (attrs != null) {
+                val target = attrs.dimAmount
+                attrs.dimAmount = 0f
+                window?.attributes = attrs
+                ValueAnimator.ofFloat(0f, target).apply {
+                    this.duration = Md3Motion.duration(Md3Motion.SHORT3, animationScale)
+                    interpolator = Md3Motion.enter
+                    addUpdateListener {
+                        val current = window?.attributes ?: return@addUpdateListener
+                        current.dimAmount = it.animatedValue as Float
+                        window?.attributes = current
+                    }
+                    start()
+                }
+            }
+        }
     }
 
     companion object {

@@ -663,11 +663,11 @@
     <string name="s_0661">"已跳过，没有日志"</string>
     <string name="s_0662">"日志已启用加速线路"</string>
     <string name="s_0663">"暂无输出，完成后可刷新"</string>
-    <string name="s_0664">"日志 %1$s / %2$s"</string>
     <string name="s_0665">" · 仅末尾 128 KB"</string>
     <string name="s_0666">"首页"</string>
     <string name="s_0667">"末页"</string>
     <string name="s_0668">"外观与显示"</string>
+    <string name="log_page_note">"日志 %1$s / %2$s%3$s"</string>
     <string name="s_0669">"操作与启动"</string>
     <string name="s_0670">"GitHub 加速线路"</string>
     <string name="s_0671">"内置线路未配置"</string>

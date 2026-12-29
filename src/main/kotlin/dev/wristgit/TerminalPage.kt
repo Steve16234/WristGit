@@ -20,6 +20,7 @@ import android.view.View
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.Switch
+import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
@@ -155,6 +156,9 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     private fun shape(color: Int, radius: Int = theme.radiusLarge, stroke: Int? = theme.outlineVariant) =
         theme.shape(context, color, radius, stroke)
 
+    // Clicks are handled by OnClickListener (which calls performClick);
+    // the touch listener only animates the MD3 pressed state.
+    @Suppress("ClickableViewAccessibility")
     private fun View.tap(fill: Int, radius: Int, action: () -> Unit) {
         // RippleDrawable needs API 21; Android 4.4 keeps the plain rounded shape.
         val layer = Md3Motion.stateLayer(theme.onSurface)
@@ -166,10 +170,35 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             addState(intArrayOf(), shape(fill, radius, null))
         }
         isFocusable = true
+        // M3 tactile press: shrink on touch, spring back on release. Skip rows
+        // when curve mode already owns their scale/alpha.
+        if (!curve && animationScale > 0f && !inRows()) {
+            setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.96f).scaleY(0.96f)
+                        .setDuration(Md3Motion.duration(Md3Motion.SHORT3, animationScale))
+                        .setInterpolator(Md3Motion.exit).start()
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate()
+                        .scaleX(1f).scaleY(1f)
+                        .setDuration(Md3Motion.duration(Md3Motion.MEDIUM1, animationScale))
+                        .setInterpolator(Md3Motion.spring).start()
+                }
+                false
+            }
+        }
         setOnClickListener {
             if (haptics) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             action()
         }
+    }
+
+    private fun View.inRows(): Boolean {
+        var ancestor = parent
+        while (ancestor != null) {
+            if (ancestor === rows) return true
+            ancestor = ancestor.parent
+        }
+        return false
     }
 
     // Resources.getDrawable(int) and setColorFilter are deprecated since API 21/29;
@@ -428,13 +457,19 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     fun resetBody() {
         rows.removeAllViews()
         body.scrollTo(0, 0)
-        // MD3 emphasized content entrance; curve mode animates rows itself.
-        val duration = Md3Motion.duration(Md3Motion.SHORT2, animationScale)
-        if (duration > 0L && !curve) {
+        // M3 Expressive entrance: effect fade, spatial spring; curve mode owns rows itself.
+        val fade = Md3Motion.duration(Md3Motion.SHORT3, animationScale)
+        val spring = Md3Motion.duration(Md3Motion.MEDIUM1, animationScale)
+        if (spring > 0L && !curve) {
             rows.alpha = 0f
-            rows.translationY = dp(8).toFloat()
-            rows.animate().alpha(1f).translationY(0f)
-                .setDuration(duration).setInterpolator(Md3Motion.enter).start()
+            rows.translationY = dp(12).toFloat()
+            ObjectAnimator.ofFloat(rows, "alpha", 0f, 1f).apply {
+                duration = fade
+                interpolator = Md3Motion.enter
+                start()
+            }
+            rows.animate().translationY(0f).setDuration(spring)
+                .setInterpolator(Md3Motion.spring).start()
         } else {
             rows.alpha = 1f
             rows.translationY = 0f
