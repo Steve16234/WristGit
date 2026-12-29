@@ -1,12 +1,12 @@
 <resources>
     <!-- Android 4.4 (API 19-20): Material themes need API 21, use the built-in Holo fallback. -->
     <style name="WristDarkTheme" parent="android:style/Theme.Holo.NoActionBar">
-        <item name="android:windowBackground">#000000</item>
-        <item name="android:textColorPrimary">#E6EDF3</item>
+        <item name="android:windowBackground">#141218</item>
+        <item name="android:textColorPrimary">#E6E0E9</item>
     </style>
     <style name="WristTheme" parent="android:style/Theme.Holo.Light.NoActionBar">
-        <item name="android:windowBackground">#FFFFFF</item>
-        <item name="android:textColorPrimary">#1F2328</item>
-        <item name="android:textColorSecondary">#59636E</item>
+        <item name="android:windowBackground">#FDF7FF</item>
+        <item name="android:textColorPrimary">#1D1B20</item>
+        <item name="android:textColorSecondary">#49454F</item>
     </style>
 </resources>

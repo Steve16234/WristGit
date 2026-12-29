@@ -6,14 +6,12 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
-import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.widget.LinearLayout
@@ -32,9 +30,9 @@ internal class WristButton(
 )
 
 /**
- * 自绘对话框，参考哔哩终端的「终端列表」弹窗：圆角描边面板、顶部标题与分割线、
- * 可滚动正文、固定底栏按钮、底部「点空白处取消」提示；小表盘上按窗口预算封顶高度。
- * 配色、字号、圆角与触感全部取自当前 WristGit 主题，不使用系统 AlertDialog 外观。
+ * MD3 dialog with the terminal-list layout of 哔哩终端: rounded tonal surface,
+ * title and divider, scrollable body, fixed button bar and a dismiss hint.
+ * Colors and shapes come from [Md3Theme]; the window is sized to fit watch screens.
  */
 internal class WristDialog(
     context: Context,
@@ -42,37 +40,23 @@ internal class WristDialog(
     private val buttons: List<WristButton> = emptyList(),
     private val hint: String? = str(R.string.dialog_dismiss_hint)
 ) : Dialog(context) {
-    private val prefs = Preferences(context)
-    private val day = prefs[Options.palette] == Palette.GITHUB_LIGHT
-    private val accent = prefs[Options.palette].accent
-    private val light = prefs[Options.palette].light
-    private val ink = if (day) Color.WHITE else 0xff07150b.toInt()
-    private val primaryText = if (day) 0xff1f2328.toInt() else 0xffe6edf3.toInt()
-    private val muted = if (day) 0xff59636e.toInt() else 0xffa0acb8.toInt()
-    private val panel = if (day) Color.WHITE else 0xff1c2128.toInt()
-    private val divider = if (day) 0xffe1e7ed.toInt() else 0xff30363d.toInt()
-    private val outline = (primaryText and 0xffffff) or 0x52000000
-    private val dangerColor = if (day) 0xffcf222e.toInt() else 0xfff85149.toInt()
-    private val font = prefs[Options.font] / 100f
-    private val haptics = prefs[Options.haptics]
-    val round = Build.VERSION.SDK_INT >= 23 && context.resources.configuration.isScreenRound
+    private val theme = md3Theme(context)
+    private val font = theme.font
+    private val haptics = theme.haptics
+    val round = theme.round
     private val buttonViews = mutableListOf<TextView>()
-    private val itemViews = mutableListOf<TextView>()
     private var maxBodyHeight = Int.MAX_VALUE
     private var maxPanelHeight = Int.MAX_VALUE
 
     private fun dp(n: Int) = (n * context.resources.displayMetrics.density).roundToInt()
 
-    private fun shape(color: Int, radius: Int = 20, stroke: Int? = null) =
-        GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(if (day) minOf(radius, 14) else radius).toFloat()
-            if (stroke != null) setStroke(dp(1), stroke)
-        }
+    private fun shape(color: Int, radius: Int = theme.radiusExtraLarge, stroke: Int? = null) =
+        theme.shape(context, color, radius, stroke)
 
     private fun tap(view: View, fill: Int, radius: Int, action: () -> Unit) {
         view.background = if (Build.VERSION.SDK_INT >= 21) {
-            RippleDrawable(ColorStateList.valueOf((light and 0xffffff) or 0x44000000), shape(fill, radius), null)
+            RippleDrawable(ColorStateList.valueOf((theme.primary and 0xffffff) or 0x33000000),
+                shape(fill, radius), null)
         } else shape(fill, radius)
         view.isFocusable = true
         view.setOnClickListener {
@@ -98,19 +82,18 @@ internal class WristDialog(
             super.onMeasure(widthMeasureSpec, capped)
         }
     }
-    private val messageView = label("", 13, primaryText).apply {
-        setPadding(dp(12), dp(6), dp(12), dp(9))
-        isVerticalScrollBarEnabled = false
+    private val messageView = label("", 13, theme.onSurfaceVariant).apply {
+        setPadding(dp(14), dp(8), dp(14), dp(10))
     }
-    private val titleView = label("", 14, primaryText, true).apply {
+    private val titleView = label("", 16, theme.onSurface, true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setPadding(dp(14), dp(12), dp(14), dp(10))
+        setPadding(dp(16), dp(14), dp(16), dp(11))
     }
-    private val dividerView = View(context)
+    private val dividerView = View(context).apply { setBackgroundColor(theme.outlineVariant) }
     private val buttonBar = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val hintView = label("", 11, muted).apply {
-        setPadding(dp(14), dp(5), dp(14), dp(9))
+    private val hintView = label("", 11, theme.onSurfaceVariant).apply {
+        setPadding(dp(16), dp(6), dp(16), dp(10))
     }
     private val root = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
@@ -123,12 +106,10 @@ internal class WristDialog(
             flags = flags or WindowManager.LayoutParams.FLAG_DIM_BEHIND or
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         }
-        if (prefs[Options.secure]) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (Preferences(context)[Options.secure]) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
 
         messageView.visibility = View.GONE
-        root.background = shape(panel, 22, outline)
-        root.setPadding(0, 0, 0, 0)
-        dividerView.setBackgroundColor(divider)
+        root.background = shape(theme.surfaceContainerHigh, theme.radiusExtraLarge, theme.outlineVariant)
         if (title.isNullOrEmpty()) {
             titleView.visibility = View.GONE
             dividerView.visibility = View.GONE
@@ -145,7 +126,7 @@ internal class WristDialog(
         root.addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         if (buttons.isNotEmpty()) {
-            buttonBar.addView(View(context).apply { setBackgroundColor(divider) },
+            buttonBar.addView(View(context).apply { setBackgroundColor(theme.outlineVariant) },
                 LayoutParams(LayoutParams.MATCH_PARENT, dp(1)))
             buildButtons()
             root.addView(buttonBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -173,13 +154,13 @@ internal class WristDialog(
         if (row == 1) {
             val bar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
             bar.addView(newButton(buttons[0]), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            bar.addView(View(context).apply { setBackgroundColor(divider) },
+            bar.addView(View(context).apply { setBackgroundColor(theme.outlineVariant) },
                 LayoutParams(dp(1), LayoutParams.MATCH_PARENT))
             bar.addView(newButton(buttons[1]), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             buttonBar.addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         } else {
             buttons.forEachIndexed { index, spec ->
-                if (index > 0) buttonBar.addView(View(context).apply { setBackgroundColor(divider) },
+                if (index > 0) buttonBar.addView(View(context).apply { setBackgroundColor(theme.outlineVariant) },
                     LayoutParams(LayoutParams.MATCH_PARENT, dp(1)))
                 buttonBar.addView(newButton(spec), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             }
@@ -187,21 +168,17 @@ internal class WristDialog(
     }
 
     private fun newButton(spec: WristButton): TextView {
-        val fill = when {
-            spec.primary -> accent
-            spec.danger -> dangerColor
-            else -> Color.TRANSPARENT
-        }
+        val fill = if (spec.primary) theme.primary else Color.TRANSPARENT
         val color = when {
-            spec.primary -> ink
-            spec.danger -> Color.WHITE
-            else -> if (day) primaryText else light
+            spec.primary -> theme.onPrimary
+            spec.danger -> theme.error
+            else -> theme.primary
         }
         return label(spec.label, 13, color, true).apply {
             gravity = Gravity.CENTER
             minimumHeight = dp(48)
             setPadding(dp(8), dp(6), dp(8), dp(6))
-            tap(this, fill, 18) { spec.onClick() }
+            tap(this, fill, 40) { spec.onClick() }
             buttonViews.add(this)
         }
     }
@@ -215,22 +192,24 @@ internal class WristDialog(
     /** 追加一条列表动作；先关闭再回调，避免回调里再弹确认框时两个弹窗叠加。 */
     fun item(text: String, selected: Boolean = false, danger: Boolean = false, onClick: () -> Unit): TextView {
         val color = when {
-            danger -> dangerColor
-            selected -> light
-            else -> primaryText
+            danger -> theme.error
+            selected -> theme.primary
+            else -> theme.onSurface
         }
         return label(text, 13, color, selected).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(14), dp(7), dp(14), dp(7))
-            minimumHeight = dp(44)
-            tap(this, Color.TRANSPARENT, 14) {
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            minimumHeight = dp(48)
+            tap(this, Color.TRANSPARENT, theme.radiusMedium) {
                 dismiss()
                 onClick()
             }
             itemViews.add(this)
         }.also { body.addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
     }
+
+    private val itemViews = mutableListOf<TextView>()
 
     fun button(index: Int): TextView = buttonViews[index]
 
@@ -274,7 +253,7 @@ internal class WristDialog(
             return dialog
         }
 
-        /** 确认型：固定底栏双按钮，点确认执行回调，由调用方决定是否关闭。 */
+        /** 确认型：固定底栏双按钮，点确认先关闭再执行回调。 */
         internal fun confirm(context: Context, title: String, message: CharSequence,
                              confirmLabel: String, cancelLabel: String,
                              onConfirm: () -> Unit): WristDialog {

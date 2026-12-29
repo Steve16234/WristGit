@@ -17,7 +17,7 @@ internal class LanguageBar(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val clip = Path()
     private val bounds = RectF()
-    private val barHeight = (7 * resources.displayMetrics.density).roundToInt()
+    private val barHeight = (8 * resources.displayMetrics.density).roundToInt()
 
     init {
         minimumHeight = barHeight
