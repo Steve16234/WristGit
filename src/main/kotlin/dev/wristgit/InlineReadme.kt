@@ -48,7 +48,7 @@ internal fun TerminalPage.inlineReadme(
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed || !active()) return@runOnUiThread
                 removeStatus(status)
-                if (fork != null && openRepo != null && !forkShown) {
+                if (fork != null && !forkShown) {
                     forkShown = true
                     val sync = syncFork
                     val pull = openForkPull

@@ -74,11 +74,9 @@ class MainActivity : Activity() {
         screen.action()
     }
 
-    private fun applyPreferences() {
-        val theme = md3Theme(this)
-        val day = theme.day
-        setTheme(if (day) R.style.WristTheme else R.style.WristDarkTheme)
-        pager.setBackgroundColor(theme.surface)
+    // Deprecated on API 30+/35+, but still required for API 19-29 system bars.
+    @Suppress("DEPRECATION")
+    private fun applySystemBars(day: Boolean) {
         val status = if (day && android.os.Build.VERSION.SDK_INT >= 23) android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else 0
         val nav = if (day && android.os.Build.VERSION.SDK_INT >= 26) android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
         window.decorView.systemUiVisibility = status or nav
@@ -87,6 +85,14 @@ class MainActivity : Activity() {
             window.statusBarColor = if (status != 0) 0xfff6f8fa.toInt() else android.graphics.Color.BLACK
             window.navigationBarColor = if (nav != 0) android.graphics.Color.WHITE else android.graphics.Color.BLACK
         }
+    }
+
+    private fun applyPreferences() {
+        val theme = md3Theme(this)
+        val day = theme.day
+        setTheme(if (day) R.style.WristTheme else R.style.WristDarkTheme)
+        pager.setBackgroundColor(theme.surface)
+        applySystemBars(day)
         GitHub.configureRelay(prefs[Options.acceleration], prefs.relayConfig())
         pager.swipeEnabled = prefs[Options.swipe]
         pager.animationScale = prefs[Options.animation] / 100f

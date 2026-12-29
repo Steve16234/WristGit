@@ -137,15 +137,22 @@ internal class WristDialog(
         }
         setContentView(root)
         setCanceledOnTouchOutside(true)
-        val display = (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay
-        val metrics = android.util.DisplayMetrics()
-        @Suppress("DEPRECATION")
-        display.getMetrics(metrics)
+        val metrics = displayMetrics()
         val side = if (round) (metrics.widthPixels * 0.13f).roundToInt() else dp(14)
         val width = (metrics.widthPixels - side * 2).coerceAtLeast(dp(150))
         maxPanelHeight = (metrics.heightPixels * (if (round) 0.72f else 0.84f)).roundToInt()
         maxBodyHeight = (maxPanelHeight * 0.62f).roundToInt().coerceAtLeast(dp(60))
         window?.setLayout(width, LayoutParams.WRAP_CONTENT)
+    }
+
+    // Display.getMetrics is deprecated since API 30; WindowMetrics is only correct
+    // from API 30+, so keep the original display metrics on older watches.
+    @Suppress("DEPRECATION")
+    private fun displayMetrics(): android.util.DisplayMetrics {
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val metrics = android.util.DisplayMetrics()
+        wm.defaultDisplay.getMetrics(metrics)
+        return metrics
     }
 
     private fun buildButtons() {

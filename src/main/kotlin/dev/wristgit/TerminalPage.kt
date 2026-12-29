@@ -165,6 +165,25 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         }
     }
 
+    // Resources.getDrawable(int) and setColorFilter are deprecated since API 21/29;
+    // they remain the API 19 path while newer systems use the non-deprecated equivalents.
+    @Suppress("DEPRECATION")
+    private fun tintedIcon(resId: Int, tint: Int) = (if (Build.VERSION.SDK_INT >= 21)
+        context.getDrawable(resId) else context.resources.getDrawable(resId))!!.mutate().apply {
+        if (Build.VERSION.SDK_INT >= 21) setTint(tint)
+        else setColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_IN)
+        setBounds(0, 0, dp(18), dp(18))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun tintProgress(bar: ProgressBar) {
+        if (Build.VERSION.SDK_INT >= 21) {
+            bar.indeterminateTintList = ColorStateList.valueOf(theme.primary)
+        } else {
+            bar.indeterminateDrawable?.setColorFilter(theme.primary, android.graphics.PorterDuff.Mode.SRC_IN)
+        }
+    }
+
     private fun text(value: String, size: Int, color: Int, bold: Boolean = false) =
         TextView(context).apply {
             text = value
@@ -247,11 +266,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             fun tile(item: Shortcut, highlighted: Boolean): TextView {
                 val pinned = item.id in pins
                 val iconTint = if (highlighted) theme.onPrimaryContainer else theme.onSurfaceVariant
-                val icon = context.resources.getDrawable(item.icon)!!.mutate().apply {
-                    if (Build.VERSION.SDK_INT >= 21) setTint(iconTint)
-                    else setColorFilter(iconTint, android.graphics.PorterDuff.Mode.SRC_IN)
-                    setBounds(0, 0, dp(18), dp(18))
-                }
+                val icon = tintedIcon(item.icon, iconTint)
                 return text(item.label, 13, if (highlighted) theme.onPrimaryContainer else theme.onSurface, true).apply {
                     gravity = Gravity.CENTER
                     setPadding(dp(5), dp(6), dp(5), dp(6))
@@ -440,13 +455,8 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         val line = LinearLayout(context).apply {
             gravity = Gravity.CENTER
             minimumHeight = dp(58)
-            addView(ProgressBar(context).apply {
-                if (Build.VERSION.SDK_INT >= 21) {
-                    indeterminateTintList = ColorStateList.valueOf(theme.primary)
-                } else {
-                    indeterminateDrawable?.setColorFilter(theme.primary, android.graphics.PorterDuff.Mode.SRC_IN)
-                }
-            }, LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(7) })
+            addView(ProgressBar(context).apply { tintProgress(this) },
+                LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(7) })
             addView(text(title, 12, theme.onSurfaceVariant))
         }
         append(line)
