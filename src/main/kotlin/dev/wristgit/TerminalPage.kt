@@ -337,13 +337,13 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             }
             track.addView(item, LayoutParams(0, dp(if (round) 32 else 36), 1f))
         }
-        track.bind(labels, current, theme.primary, theme.primary, theme.onSurfaceVariant)
+        track.bind(labels, current, theme.primary, theme.tertiary, theme.onSurfaceVariant)
         strip = track
         navigation.addView(track, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     fun section(title: String) {
-        append(text(title, 12, if (day) theme.primary else theme.onSurfaceVariant, true)
+        append(text(title, 12, if (day) theme.onSurfaceVariant else theme.tertiary, true)
             .apply { setPadding(dp(10), dp(5), 0, 0) })
     }
 
@@ -367,7 +367,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         }
         row.addView(text(value, 12, theme.onSecondaryContainer).apply { setPadding(0, 0, dp(6), 0) },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        if (action != null) row.addView(text(label, 12, theme.primary, true))
+        if (action != null) row.addView(text(label, 12, theme.tertiary, true))
         rows.addView(row, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(5)
         })
@@ -399,7 +399,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             setTextIsSelectable(true)
             setLineSpacing(0f, 1.14f)
             setTextColor(theme.onSurface)
-            setLinkTextColor(theme.primary)
+            setLinkTextColor(theme.tertiary)
             setPadding(dp(10), dp(10), dp(10), dp(10))
             background = shape(theme.surfaceContainerLowest, theme.radiusLarge)
         }
@@ -468,7 +468,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             background = shape(theme.surfaceContainerLowest, theme.radiusMedium, theme.outline).apply {
                 if (day) setOnFocusChangeListener { _, focused ->
                     (background as GradientDrawable).setStroke(
-                        dp(if (focused) 2 else 1), if (focused) theme.primary else theme.outline)
+                        dp(if (focused) 2 else 1), if (focused) theme.tertiary else theme.outline)
                 }
             }
             setPadding(dp(14), dp(8), dp(14), dp(8))
@@ -742,7 +742,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                     setPadding(0, 0, 0, dp(2))
                 })
             }
-            addView(text(title, 14, if (day && owner.isNotBlank()) theme.primary else theme.onSurface, true).apply {
+            addView(text(title, 14, if (day && owner.isNotBlank()) theme.tertiary else theme.onSurface, true).apply {
                 if (action != null) {
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END

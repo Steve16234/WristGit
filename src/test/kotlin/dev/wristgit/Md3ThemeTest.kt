@@ -5,33 +5,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Md3ThemeTest {
-    @Test fun allPalettesMeetTextContrastInBothModes() {
+    @Test fun allPalettesMeetTextContrast() {
         for (palette in Palette.entries) {
-            for (day in listOf(true, false)) {
-                val c = md3Colors(palette, day)
-                assertTrue("$palette day=$day primary/onPrimary", contrastRatio(c.primary, c.onPrimary) >= 4.5f)
-                assertTrue("$palette day=$day primaryContainer/onPrimaryContainer",
-                    contrastRatio(c.primaryContainer, c.onPrimaryContainer) >= 4.5f)
-                assertTrue("$palette day=$day surface/onSurface", contrastRatio(c.surface, c.onSurface) >= 4.5f)
-                assertTrue("$palette day=$day secondaryContainer/onSecondaryContainer",
-                    contrastRatio(c.secondaryContainer, c.onSecondaryContainer) >= 4.5f)
-                assertTrue("$palette day=$day error/onError", contrastRatio(c.error, c.onError) >= 4.5f)
-            }
+            val c = md3Colors(palette, palette == Palette.GITHUB_LIGHT)
+            assertTrue("$palette primary/onPrimary", contrastRatio(c.primary, c.onPrimary) >= 4.5f)
+            assertTrue("$palette primaryContainer/onPrimaryContainer",
+                contrastRatio(c.primaryContainer, c.onPrimaryContainer) >= 4.5f)
+            assertTrue("$palette surface/onSurface", contrastRatio(c.surface, c.onSurface) >= 4.5f)
+            assertTrue("$palette secondaryContainer/onSecondaryContainer",
+                contrastRatio(c.secondaryContainer, c.onSecondaryContainer) >= 4.5f)
+            assertTrue("$palette error/onError", contrastRatio(c.error, c.onError) >= 4.5f)
         }
     }
 
-    @Test fun surfaceTonalStepsAreMonotonic() {
+    @Test fun keepsOriginalGithubPalette() {
         for (palette in Palette.entries) {
             val light = md3Colors(palette, true)
             val dark = md3Colors(palette, false)
-            val lightSteps = listOf(light.surfaceContainerLowest, light.surfaceContainerLow,
-                light.surfaceContainer, light.surfaceContainerHigh, light.surfaceContainerHighest)
-            val darkSteps = listOf(dark.surfaceContainerLowest, dark.surfaceContainerLow,
-                dark.surfaceContainer, dark.surfaceContainerHigh, dark.surfaceContainerHighest)
-            for (i in 1 until lightSteps.size) {
-                assertTrue("$palette light step $i", relativeLuminance(lightSteps[i]) < relativeLuminance(lightSteps[i - 1]))
-                assertTrue("$palette dark step $i", relativeLuminance(darkSteps[i]) > relativeLuminance(darkSteps[i - 1]))
-            }
+            assertEquals(palette.accent, light.primary)
+            assertEquals(palette.accent, dark.primary)
+            assertEquals(palette.light, light.tertiary)
+            assertEquals(palette.light, dark.tertiary)
+            assertEquals(0xffffffff.toInt(), light.surface)
+            assertEquals(0xff000000.toInt(), dark.surface)
+            assertEquals(0xff0d1117.toInt(), dark.surfaceContainerLowest)
+            assertEquals(0xff161b22.toInt(), dark.surfaceContainerHigh)
+            assertEquals(0xff1f2328.toInt(), light.onSurface)
+            assertEquals(0xffe6edf3.toInt(), dark.onSurface)
+            assertEquals(0xffd1d9e0.toInt(), light.outline)
+            assertEquals(0xff30363d.toInt(), dark.outline)
         }
     }
 

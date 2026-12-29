@@ -77,7 +77,7 @@ internal fun markdownRenderer(activity: Activity, base: String?, accent: Int): M
         .usePlugin(object : AbstractMarkwonPlugin() {
             override fun configureTheme(builder: MarkwonTheme.Builder) {
                 val theme = md3Theme(activity)
-                builder.linkColor(theme.primary).blockQuoteColor(theme.primary)
+                builder.linkColor(theme.tertiary).blockQuoteColor(theme.primary)
                     .codeTextColor(theme.onSurface)
                     .codeBlockTextColor(theme.onSurface)
                     .codeBackgroundColor(theme.secondaryContainer)

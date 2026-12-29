@@ -172,7 +172,7 @@ internal class WristDialog(
         val color = when {
             spec.primary -> theme.onPrimary
             spec.danger -> theme.error
-            else -> theme.primary
+            else -> theme.onSurface
         }
         return label(spec.label, 13, color, true).apply {
             gravity = Gravity.CENTER
@@ -193,7 +193,7 @@ internal class WristDialog(
     fun item(text: String, selected: Boolean = false, danger: Boolean = false, onClick: () -> Unit): TextView {
         val color = when {
             danger -> theme.error
-            selected -> theme.primary
+            selected -> theme.tertiary
             else -> theme.onSurface
         }
         return label(text, 13, color, selected).apply {

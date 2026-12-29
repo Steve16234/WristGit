@@ -120,78 +120,52 @@ internal data class Md3Colors(
     val scrim: Int
 )
 
-/** Build the complete MD3 tonal scheme for [palette] in light or dark mode. */
+/** Build the MD3 role map anchored to WristGit's original GitHub palette. */
 internal fun md3Colors(palette: Palette, day: Boolean): Md3Colors {
-    val seed = palette.accent
-    val mutedSeed = mixColor(seed, if (day) 0xff49454f.toInt() else 0xffcac4d0.toInt(), 0.55f)
-    val tertiarySeed = rotateHue(seed, 36f)
-    return if (day) {
-        val neutral = mixColor(0xfffdf7ff.toInt(), seed, 0.03f)
-        Md3Colors(
-            primary = tonal(seed, 0.13f),
-            onPrimary = 0xffffffff.toInt(),
-            primaryContainer = mixColor(0xfffdf7ff.toInt(), seed, 0.17f),
-            onPrimaryContainer = tonal(seed, 0.09f),
-            secondary = tonal(mutedSeed, 0.16f),
-            onSecondary = 0xffffffff.toInt(),
-            secondaryContainer = mixColor(0xfffdf7ff.toInt(), mutedSeed, 0.16f),
-            onSecondaryContainer = tonal(mutedSeed, 0.10f),
-            tertiary = tonal(tertiarySeed, 0.14f),
-            onTertiaryContainer = tonal(tertiarySeed, 0.10f),
-            surface = neutral,
-            surfaceDim = mixColor(0xffe6e0e9.toInt(), seed, 0.05f),
-            surfaceBright = 0xfffdf7ff.toInt(),
-            surfaceContainerLowest = 0xffffffff.toInt(),
-            surfaceContainerLow = mixColor(0xfffdf7ff.toInt(), seed, 0.025f),
-            surfaceContainer = mixColor(0xfffdf7ff.toInt(), seed, 0.055f),
-            surfaceContainerHigh = mixColor(0xfffdf7ff.toInt(), seed, 0.09f),
-            surfaceContainerHighest = mixColor(0xfffdf7ff.toInt(), seed, 0.13f),
-            onSurface = mixColor(0xff1d1b20.toInt(), seed, 0.06f),
-            onSurfaceVariant = mixColor(0xff49454f.toInt(), seed, 0.06f),
-            outline = mixColor(0xff79747e.toInt(), seed, 0.06f),
-            outlineVariant = mixColor(0xffcac4d0.toInt(), seed, 0.05f),
-            inverseSurface = mixColor(0xff313033.toInt(), seed, 0.05f),
-            inverseOnSurface = mixColor(0xfff4eff4.toInt(), seed, 0.03f),
-            error = 0xffb3261e.toInt(),
-            onError = 0xffffffff.toInt(),
-            errorContainer = 0xfff9dedc.toInt(),
-            onErrorContainer = 0xff410e0b.toInt(),
-            scrim = 0x52000000
-        )
-    } else {
-        val neutral = mixColor(0xff141218.toInt(), seed, 0.035f)
-        Md3Colors(
-            primary = tonal(seed, 0.62f),
-            onPrimary = 0xff08120b.toInt(),
-            primaryContainer = tonal(seed, 0.15f),
-            onPrimaryContainer = tonal(seed, 0.95f),
-            secondary = tonal(mutedSeed, 0.60f),
-            onSecondary = 0xff08120b.toInt(),
-            secondaryContainer = tonal(mutedSeed, 0.15f),
-            onSecondaryContainer = tonal(mutedSeed, 0.94f),
-            tertiary = tonal(tertiarySeed, 0.62f),
-            onTertiaryContainer = tonal(tertiarySeed, 0.86f),
-            surface = neutral,
-            surfaceDim = mixColor(0xff141218.toInt(), seed, 0.025f),
-            surfaceBright = mixColor(0xff211f26.toInt(), seed, 0.04f),
-            surfaceContainerLowest = 0xff0f0d13.toInt(),
-            surfaceContainerLow = mixColor(0xff1d1b20.toInt(), seed, 0.035f),
-            surfaceContainer = mixColor(0xff211f26.toInt(), seed, 0.045f),
-            surfaceContainerHigh = mixColor(0xff2b2930.toInt(), seed, 0.055f),
-            surfaceContainerHighest = mixColor(0xff36343b.toInt(), seed, 0.065f),
-            onSurface = mixColor(0xffe6e0e9.toInt(), seed, 0.06f),
-            onSurfaceVariant = mixColor(0xffcac4d0.toInt(), seed, 0.06f),
-            outline = mixColor(0xff938f99.toInt(), seed, 0.08f),
-            outlineVariant = mixColor(0xff49454f.toInt(), seed, 0.08f),
-            inverseSurface = mixColor(0xffe6e0e9.toInt(), seed, 0.04f),
-            inverseOnSurface = mixColor(0xff313033.toInt(), seed, 0.05f),
-            error = 0xfff2b8b5.toInt(),
-            onError = 0xff410e0b.toInt(),
-            errorContainer = 0xff8c1d18.toInt(),
-            onErrorContainer = 0xffffdaf2.toInt(),
-            scrim = 0x52000000
-        )
-    }
+    val accent = palette.accent
+    val light = palette.light
+    val ink = if (day) WHITE else 0xff07150b.toInt()
+    val primaryText = if (day) 0xff1f2328.toInt() else 0xffe6edf3.toInt()
+    val muted = if (day) 0xff59636e.toInt() else 0xffa0acb8.toInt()
+    val border = if (day) 0xffd1d9e0.toInt() else 0xff30363d.toInt()
+    val tone = if (day) 0xfff6f8fa.toInt()
+        else if (palette == Palette.GITHUB) 0xff12261e.toInt()
+        else (0xff shl 24) or
+            ((((accent ushr 16) and 0xff) / 5) shl 16) or
+            ((((accent ushr 8) and 0xff) / 5) shl 8) or
+            ((accent and 0xff) / 5)
+    val selectedFill = if (day) 0xffddf4ff.toInt() else accent
+    return Md3Colors(
+        primary = accent,
+        onPrimary = ink,
+        primaryContainer = selectedFill,
+        onPrimaryContainer = if (day) 0xff0969da.toInt() else ink,
+        secondary = light,
+        onSecondary = ink,
+        secondaryContainer = tone,
+        onSecondaryContainer = if (day) primaryText else light,
+        tertiary = light,
+        onTertiaryContainer = primaryText,
+        surface = if (day) WHITE else BLACK,
+        surfaceDim = if (day) 0xfff6f8fa.toInt() else 0xff0d1117.toInt(),
+        surfaceBright = if (day) WHITE else 0xff161b22.toInt(),
+        surfaceContainerLowest = if (day) WHITE else 0xff0d1117.toInt(),
+        surfaceContainerLow = tone,
+        surfaceContainer = if (day) tone else BLACK,
+        surfaceContainerHigh = if (day) WHITE else 0xff161b22.toInt(),
+        surfaceContainerHighest = if (day) 0xfff6f8fa.toInt() else 0xff21262d.toInt(),
+        onSurface = primaryText,
+        onSurfaceVariant = muted,
+        outline = border,
+        outlineVariant = border,
+        inverseSurface = if (day) 0xff1f2328.toInt() else 0xffe6edf3.toInt(),
+        inverseOnSurface = if (day) WHITE else 0xff0d1117.toInt(),
+        error = if (day) 0xffcf222e.toInt() else 0xfff85149.toInt(),
+        onError = if (day) WHITE else 0xff0d1117.toInt(),
+        errorContainer = if (day) 0xfff9dedc.toInt() else 0xff8c1d18.toInt(),
+        onErrorContainer = if (day) 0xff410e0b.toInt() else 0xffffdaf2.toInt(),
+        scrim = 0x52000000
+    )
 }
 
 /** MD3 shape scale tuned for watch screens (dp), plus the user's typography and motion settings. */
