@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
@@ -41,6 +42,7 @@ internal class WristDialog(
     private val hint: String? = str(R.string.dialog_dismiss_hint)
 ) : Dialog(context) {
     private val theme = md3Theme(context)
+    private val animationScale = Preferences(context)[Options.animation] / 100f
     private val font = theme.font
     private val haptics = theme.haptics
     val round = theme.round
@@ -54,10 +56,14 @@ internal class WristDialog(
         theme.shape(context, color, radius, stroke)
 
     private fun tap(view: View, fill: Int, radius: Int, action: () -> Unit) {
+        val layer = Md3Motion.stateLayer(theme.onSurface)
         view.background = if (Build.VERSION.SDK_INT >= 21) {
-            RippleDrawable(ColorStateList.valueOf((theme.primary and 0xffffff) or 0x33000000),
-                shape(fill, radius), null)
-        } else shape(fill, radius)
+            RippleDrawable(ColorStateList.valueOf(layer), shape(fill, radius), null)
+        } else StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed),
+                shape(if (fill == Color.TRANSPARENT) layer else mixColor(fill, theme.onSurface, 0.12f), radius))
+            addState(intArrayOf(), shape(fill, radius))
+        }
         view.isFocusable = true
         view.setOnClickListener {
             if (haptics) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -105,6 +111,7 @@ internal class WristDialog(
             dimAmount = 0.64f
             flags = flags or WindowManager.LayoutParams.FLAG_DIM_BEHIND or
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+            if (animationScale > 0f) windowAnimations = R.style.Md3DialogAnimation
         }
         if (Preferences(context)[Options.secure]) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
 

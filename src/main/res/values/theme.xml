@@ -9,4 +9,9 @@
         <item name="android:textColorPrimary">#1F2328</item>
         <item name="android:textColorSecondary">#59636E</item>
     </style>
+    <!-- MD3 dialog motion: emphasized fade + scale, with API 19 interpolator fallback. -->
+    <style name="Md3DialogAnimation">
+        <item name="android:windowEnterAnimation">@anim/md3_dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/md3_dialog_exit</item>
+    </style>
 </resources>

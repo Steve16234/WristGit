@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
@@ -19,6 +20,7 @@ import android.view.View
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.Switch
+import android.animation.ValueAnimator
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.ProgressBar
@@ -39,6 +41,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     private val compact = theme.compact
     private val clock = prefs[Options.clock]
     private val rotaryStep = prefs[Options.rotary]
+    private val animationScale = prefs[Options.animation] / 100f
     private val haptics = theme.haptics
     val round = theme.round
     private val curve = round && prefs[Options.curve]
@@ -154,10 +157,14 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
 
     private fun View.tap(fill: Int, radius: Int, action: () -> Unit) {
         // RippleDrawable needs API 21; Android 4.4 keeps the plain rounded shape.
+        val layer = Md3Motion.stateLayer(theme.onSurface)
         background = if (Build.VERSION.SDK_INT >= 21) {
-            RippleDrawable(ColorStateList.valueOf((theme.primary and 0xffffff) or 0x33000000),
-                shape(fill, radius, null), null)
-        } else shape(fill, radius, null)
+            RippleDrawable(ColorStateList.valueOf(layer), shape(fill, radius, null), null)
+        } else StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed),
+                shape(if (fill == Color.TRANSPARENT) layer else mixColor(fill, theme.onSurface, 0.12f), radius, null))
+            addState(intArrayOf(), shape(fill, radius, null))
+        }
         isFocusable = true
         setOnClickListener {
             if (haptics) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -347,7 +354,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                 gravity = Gravity.CENTER
                 maxLines = 1
                 tap(Color.TRANSPARENT, theme.radiusMedium) {
-                    if (index == current) body.smoothScrollTo(0, 0) else select(index)
+                    if (index == current) scrollToTop() else select(index)
                 }
             }
             track.addView(item, LayoutParams(0, dp(if (round) 32 else 36), 1f))
@@ -355,6 +362,22 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         track.bind(labels, current, theme.primary, theme.tertiary, theme.onSurfaceVariant)
         strip = track
         navigation.addView(track, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    /** MD3 emphasized decelerate scroll back to the top when the active tab is tapped. */
+    private fun scrollToTop() {
+        if (body.scrollY == 0) return
+        val duration = Md3Motion.duration(Md3Motion.MEDIUM1, animationScale)
+        if (duration == 0L) {
+            body.scrollY = 0
+            return
+        }
+        ValueAnimator.ofInt(body.scrollY, 0).apply {
+            interpolator = Md3Motion.enter
+            this.duration = duration
+            addUpdateListener { body.scrollY = it.animatedValue as Int }
+            start()
+        }
     }
 
     fun section(title: String) {
@@ -405,6 +428,17 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     fun resetBody() {
         rows.removeAllViews()
         body.scrollTo(0, 0)
+        // MD3 emphasized content entrance; curve mode animates rows itself.
+        val duration = Md3Motion.duration(Md3Motion.SHORT2, animationScale)
+        if (duration > 0L && !curve) {
+            rows.alpha = 0f
+            rows.translationY = dp(8).toFloat()
+            rows.animate().alpha(1f).translationY(0f)
+                .setDuration(duration).setInterpolator(Md3Motion.enter).start()
+        } else {
+            rows.alpha = 1f
+            rows.translationY = 0f
+        }
     }
 
     fun document(source: Boolean): TextView {

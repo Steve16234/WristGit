@@ -1,0 +1,39 @@
+package dev.wristgit
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.roundToInt
+
+class Md3MotionTest {
+    @Test fun emphasizedEasingIsMonotoneAndBounded() {
+        for (curve in listOf(Md3Motion.EMPHASIZED, Md3Motion.EMPHASIZED_DECELERATE,
+            Md3Motion.EMPHASIZED_ACCELERATE)) {
+            assertEquals(0f, md3Bezier(0f, curve), .0001f)
+            assertEquals(1f, md3Bezier(1f, curve), .0001f)
+            for (step in 1..100) {
+                val now = md3Bezier(step / 100f, curve)
+                val before = md3Bezier((step - 1) / 100f, curve)
+                assertTrue("curve $curve at $step", now >= before - .0001f)
+                assertTrue("curve $curve bounded at $step", now in 0f..1.0001f)
+            }
+        }
+    }
+
+    @Test fun decelerateLeadsAndAccelerateLags() {
+        val mid = .25f
+        assertTrue(md3Bezier(mid, Md3Motion.EMPHASIZED_DECELERATE) > mid)
+        assertTrue(md3Bezier(mid, Md3Motion.EMPHASIZED_ACCELERATE) < mid)
+        assertTrue(md3Bezier(.5f, Md3Motion.EMPHASIZED) > .5f)
+    }
+
+    @Test fun durationRespectsSettingAndStateLayerKeepsInk() {
+        assertEquals(0L, Md3Motion.duration(Md3Motion.MEDIUM1, 0f))
+        assertEquals(300L, Md3Motion.duration(Md3Motion.MEDIUM1, 1f))
+        assertEquals(180L, Md3Motion.duration(Md3Motion.MEDIUM1, .6f))
+        assertEquals(450L, Md3Motion.duration(Md3Motion.MEDIUM1, 1.5f))
+        val layer = Md3Motion.stateLayer(0xff3fb950.toInt(), .12f)
+        assertEquals(0x3fb950, layer and 0xffffff)
+        assertEquals((0.12f * 255f).roundToInt(), (layer ushr 24) and 0xff)
+    }
+}
