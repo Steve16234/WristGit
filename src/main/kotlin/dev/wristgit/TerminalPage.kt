@@ -126,7 +126,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         // Leave room for the editor when the on-screen keyboard resizes the window.
         navigation.visibility = if (available < dp(120) && findFocus() is EditText) GONE else VISIBLE
         navigation.setPadding(side, if (round) w / 9 else dp(3), side, dp(3))
-        rows.setPadding(side, 0, side, if (round) w / 5 else dp(10))
+        rows.setPadding(side, 0, side, if (round) w / 5 else dp(14))
         footerView?.setPadding(side, dp(2), side, dp(2))
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
@@ -139,7 +139,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             val scale = rowScale(row.top, row.bottom, center, height)
             row.scaleX = scale
             row.scaleY = scale
-            row.alpha = (2 * scale - 1).coerceIn(.45f, 1f)
+            row.alpha = (2 * scale - 1).coerceIn(LayoutMetrics.curveAlphaFloor, 1f)
         }
     }
 
@@ -170,6 +170,14 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             addState(intArrayOf(), shape(fill, radius, null))
         }
         isFocusable = true
+        // 方向键/表冠聚焦时显示主色描边，让用户看清当前落点；API 19 无 RippleDrawable 时跳过。
+        if (Build.VERSION.SDK_INT >= 21) {
+            setOnFocusChangeListener { v, focused ->
+                val layer = (v.background as? RippleDrawable)?.getDrawable(0) ?: v.background
+                (layer as? GradientDrawable)?.setStroke(
+                    dp(if (focused) 3 else 0), if (focused) theme.primary else Color.TRANSPARENT)
+            }
+        }
         // M3 tactile press: shrink on touch, spring back on release. Skip rows
         // when curve mode already owns their scale/alpha.
         if (!curve && animationScale > 0f && !inRows()) {
@@ -208,7 +216,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         context.getDrawable(resId) else context.resources.getDrawable(resId))!!.mutate().apply {
         if (Build.VERSION.SDK_INT >= 21) setTint(tint)
         else setColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_IN)
-        setBounds(0, 0, dp(18), dp(18))
+        setBounds(0, 0, dp(20), dp(20))
     }
 
     @Suppress("DEPRECATION")
@@ -223,14 +231,14 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     private fun text(value: String, size: Int, color: Int, bold: Boolean = false) =
         TextView(context).apply {
             text = value
-            textSize = size * font
+            textSize = maxOf(size, LayoutMetrics.minText) * font
             setTextColor(color)
             if (bold) typeface = medium
             gravity = Gravity.CENTER_VERTICAL
             includeFontPadding = false
         }
 
-    fun append(view: View, gap: Int = 5) {
+    fun append(view: View, gap: Int = LayoutMetrics.rowGap) {
         rows.addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(gap)
         })
@@ -248,7 +256,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             }
 
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val required = maxOf(dp(54), left.paint.measureText(left.text.toString()).roundToInt() + dp(12),
+                val required = maxOf(dp(70), left.paint.measureText(left.text.toString()).roundToInt() + dp(12),
                     right.paint.measureText(right.text.toString()).roundToInt() + dp(12))
                 val sideBySide = fitsPair(MeasureSpec.getSize(widthMeasureSpec), gap, required)
                 if (paired != sideBySide) {
@@ -267,19 +275,25 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         }
     }
 
+    /** 两个操作上下堆叠，主操作置顶；小表盘不再并排挤在一起导致误触。 */
     private fun actionsRow(first: String, second: String, emphasize: Boolean, top: Boolean,
                            primary: () -> Unit, secondary: () -> Unit): View {
+        val container = LinearLayout(context).apply { orientation = VERTICAL }
         fun item(label: String, main: Boolean, run: () -> Unit) =
-            text(label, 13, if (main) theme.onPrimary else theme.onSecondaryContainer, true).apply {
+            text(label, LayoutMetrics.titleText, if (main) theme.onPrimary else theme.onSecondaryContainer, true).apply {
                 gravity = Gravity.CENTER
-                minimumHeight = dp(48)
-                setPadding(dp(5), dp(5), dp(5), dp(5))
+                minimumHeight = dp(52)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
                 tap(if (main) theme.primary else theme.secondaryContainer, 40, run)
             }
-        val row = pair(item(first, emphasize || !day, primary), item(second, false, secondary))
-        if (top) rows.addView(row, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        else append(row)
-        return row
+        container.addView(item(first, emphasize || !day, primary))
+        container.addView(item(second, false, secondary),
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(LayoutMetrics.rowGap)
+            })
+        if (top) rows.addView(container, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        else append(container)
+        return container
     }
 
     fun actions(first: String, second: String, emphasize: Boolean = true, primary: () -> Unit, secondary: () -> Unit): View =
@@ -293,7 +307,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         val storage = context.getSharedPreferences("shortcuts", Context.MODE_PRIVATE)
         val byId = entries.associateBy { it.id }
         val start = rows.childCount
-        val gap = if (compact) 4 else 6
+        val gap = if (compact) LayoutMetrics.rowGapCompact else LayoutMetrics.rowGap
         var pins = storage.getString(group, "").orEmpty().split(',').filter { it in byId }.distinct().take(2)
         var count = 0
         fun refresh() {
@@ -303,10 +317,10 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                 val pinned = item.id in pins
                 val iconTint = if (highlighted) theme.onPrimaryContainer else theme.onSurfaceVariant
                 val icon = tintedIcon(item.icon, iconTint)
-                return text(item.label, 13, if (highlighted) theme.onPrimaryContainer else theme.onSurface, true).apply {
+                return text(item.label, LayoutMetrics.bodyText, if (highlighted) theme.onPrimaryContainer else theme.onSurface, true).apply {
                     gravity = Gravity.CENTER
-                    setPadding(dp(5), dp(6), dp(5), dp(6))
-                    minimumHeight = dp(if (compact) 49 else 54)
+                    setPadding(dp(6), dp(8), dp(6), dp(8))
+                    minimumHeight = dp(if (compact) LayoutMetrics.tileHeightCompact else LayoutMetrics.tileHeight)
                     setCompoundDrawables(null, icon, null, null)
                     compoundDrawablePadding = dp(3)
                     contentDescription = item.label + if (pinned) str(R.string.s_0724) else str(R.string.s_0725)
@@ -344,12 +358,12 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             gravity = Gravity.CENTER_VERTICAL
             val inset = if (round) dp(13) else dp(4)
             setPadding(inset, 0, inset, 0)
-            minimumHeight = dp(if (round) 28 else 36)
+            minimumHeight = dp(if (round) 32 else LayoutMetrics.tabHeight)
         }
         if (back != null) {
-            val arrow = text("‹", 18, theme.onSurface, true).apply {
+            val arrow = text("‹", 20, theme.onSurface, true).apply {
                 gravity = Gravity.CENTER
-                minimumWidth = dp(28)
+                minimumWidth = dp(LayoutMetrics.headerBackTap)
                 tap(Color.TRANSPARENT, theme.radiusMedium, back)
                 contentDescription = str(R.string.s_0728, title)
             }
@@ -379,14 +393,14 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             setPadding(pad, pad, pad, pad)
         }
         labels.forEachIndexed { index, name ->
-            val item = text(name, 12, theme.onSurfaceVariant, true).apply {
+            val item = text(name, LayoutMetrics.minText + 1, theme.onSurfaceVariant, true).apply {
                 gravity = Gravity.CENTER
                 maxLines = 1
                 tap(Color.TRANSPARENT, theme.radiusMedium) {
                     if (index == current) scrollToTop() else select(index)
                 }
             }
-            track.addView(item, LayoutParams(0, dp(if (round) 32 else 36), 1f))
+            track.addView(item, LayoutParams(0, dp(if (round) LayoutMetrics.tabHeightRound else LayoutMetrics.tabHeight), 1f))
         }
         track.bind(labels, current, theme.primary, theme.tertiary, theme.onSurfaceVariant)
         strip = track
@@ -410,14 +424,14 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     }
 
     fun section(title: String) {
-        append(text(title, 12, if (day) theme.onSurfaceVariant else theme.tertiary, true)
-            .apply { setPadding(dp(10), dp(5), 0, 0) })
+        append(text(title, LayoutMetrics.minText + 1, if (day) theme.onSurfaceVariant else theme.tertiary, true)
+            .apply { setPadding(dp(10), dp(6), 0, dp(2)) })
     }
 
-    fun message(value: String, size: Int = 13, highlight: Boolean = false): View {
+    fun message(value: String, size: Int = LayoutMetrics.bodyText, highlight: Boolean = false): View {
         val line = text(value, size, if (highlight) theme.onSurface else theme.onSurfaceVariant, highlight).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(3), dp(5), dp(3), dp(5))
+            setPadding(dp(4), dp(6), dp(4), dp(6))
         }
         append(line)
         return line
@@ -432,9 +446,9 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             background = shape(theme.secondaryContainer, theme.radiusLarge, null)
             if (action != null) tap(theme.secondaryContainer, theme.radiusLarge, action)
         }
-        row.addView(text(value, 12, theme.onSecondaryContainer).apply { setPadding(0, 0, dp(6), 0) },
+        row.addView(text(value, LayoutMetrics.minText + 1, theme.onSecondaryContainer).apply { setPadding(0, 0, dp(6), 0) },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        if (action != null) row.addView(text(label, 12, theme.tertiary, true))
+        if (action != null) row.addView(text(label, LayoutMetrics.minText + 1, theme.tertiary, true))
         rows.addView(row, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(5)
         })
@@ -449,8 +463,8 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         }
         row.addView(View(context).apply { background = shape(color, 20, null) },
             LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) })
-        row.addView(text(title, 13, theme.onSurface, true), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(text(value, 12, theme.onSurfaceVariant))
+        row.addView(text(title, LayoutMetrics.bodyText, theme.onSurface, true), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(text(value, LayoutMetrics.minText + 1, theme.onSurfaceVariant))
         append(row, 2)
     }
 
@@ -478,10 +492,10 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
 
     fun document(source: Boolean): TextView {
         val view = text("", 14, theme.onSurface).apply {
-            textSize = if (source) (12f * font) else prefs[Options.readerSize].toFloat()
+            textSize = if (source) (LayoutMetrics.minText + 1).toFloat() * font else prefs[Options.readerSize].toFloat()
             if (source) typeface = Typeface.MONOSPACE
             setTextIsSelectable(true)
-            setLineSpacing(0f, 1.14f)
+            setLineSpacing(0f, 1.18f)
             setTextColor(theme.onSurface)
             setLinkTextColor(theme.tertiary)
             setPadding(dp(10), dp(10), dp(10), dp(10))
@@ -523,10 +537,10 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     fun loading(title: String): View {
         val line = LinearLayout(context).apply {
             gravity = Gravity.CENTER
-            minimumHeight = dp(58)
+            minimumHeight = dp(62)
             addView(ProgressBar(context).apply { tintProgress(this) },
-                LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(7) })
-            addView(text(title, 12, theme.onSurfaceVariant))
+                LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) })
+            addView(text(title, LayoutMetrics.minText + 1, theme.onSurfaceVariant))
         }
         append(line)
         return line
@@ -550,8 +564,8 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                         dp(if (focused) 2 else 1), if (focused) theme.tertiary else theme.outline)
                 }
             }
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            minimumHeight = dp(46)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            minimumHeight = dp(52)
             setTextColor(theme.onSurface)
             setHintTextColor(theme.onSurfaceVariant)
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * font)
@@ -560,10 +574,10 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     }
 
     fun button(title: String, primary: Boolean = false, action: () -> Unit): TextView {
-        val row = text(title, 14, if (primary) theme.onPrimary else theme.onSecondaryContainer, true).apply {
+        val row = text(title, LayoutMetrics.titleText, if (primary) theme.onPrimary else theme.onSecondaryContainer, true).apply {
             gravity = Gravity.CENTER
-            minimumHeight = dp(46)
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            minimumHeight = dp(52)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
             tap(if (primary) theme.primary else theme.secondaryContainer, 40, action)
         }
         append(row)
@@ -572,12 +586,12 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
 
     /** A compact chip for symbol or tool rows inside page content. */
     fun chip(label: String, description: String, action: () -> Unit): TextView {
-        return text(label, 12, theme.onSurface, true).apply {
+        return text(label, LayoutMetrics.minText + 1, theme.onSurface, true).apply {
             gravity = Gravity.CENTER
             maxLines = 1
-            minimumHeight = dp(34)
-            minimumWidth = dp(34)
-            setPadding(dp(5), dp(3), dp(5), dp(3))
+            minimumHeight = dp(LayoutMetrics.chipTap)
+            minimumWidth = dp(LayoutMetrics.chipTap)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
             contentDescription = description
             tap(theme.surfaceContainerHigh, 17, action)
         }
@@ -602,8 +616,8 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         val active = selected == true
         val row = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(48)
-            setPadding(dp(12), dp(8), dp(11), dp(8))
+            minimumHeight = dp(LayoutMetrics.minTap + 8)
+            setPadding(dp(12), dp(10), dp(11), dp(10))
             tap(if (active) selectedFill else theme.surfaceContainerLowest, theme.radiusMedium, action)
             isSelected = active
         }
@@ -614,12 +628,12 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                     setColorFilter(if (active) selectedInk else theme.onSurfaceVariant)
                 }
                 if (swatch != null) background = shape(swatch, 20, null)
-            }, LayoutParams(dp(19), dp(19)).apply { marginEnd = dp(9) })
+            }, LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(9) })
         }
         row.addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(text(title, 14, if (active) selectedInk else theme.onSurface, true))
-            if (value.isNotEmpty()) addView(text(value, 12, if (active) selectedInk else theme.onSurfaceVariant).apply {
+            addView(text(title, LayoutMetrics.titleText, if (active) selectedInk else theme.onSurface, true))
+            if (value.isNotEmpty()) addView(text(value, LayoutMetrics.minText + 1, if (active) selectedInk else theme.onSurfaceVariant).apply {
                 setPadding(0, dp(3), 0, 0)
             })
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
@@ -643,12 +657,12 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                 }
             })
         } else if (selected != false) {
-            row.addView(text(if (selected == true) "✓" else "›", 18,
+            row.addView(text(if (selected == true) "✓" else "›", 20,
                 if (selected == true) selectedInk else theme.onSurfaceVariant, true).apply {
                 importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             })
         }
-        append(row, if (compact) 3 else 5)
+        append(row, if (compact) LayoutMetrics.rowGapCompact else LayoutMetrics.rowGap)
     }
 
     /** GitHub Actions run graph: grouped job cards, status icons, durations and dot connectors. */
@@ -669,11 +683,11 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                 orientation = VERTICAL
                 setPadding(dp(3), dp(1), dp(3), dp(7))
             }
-            head.addView(text(workflow, 13, theme.onSurface, true).apply {
+            head.addView(text(workflow, LayoutMetrics.bodyText, theme.onSurface, true).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             })
-            if (event.isNotBlank()) head.addView(text(str(R.string.diagram_event, event), 11, theme.onSurfaceVariant).apply {
+            if (event.isNotBlank()) head.addView(text(str(R.string.diagram_event, event), LayoutMetrics.minText, theme.onSurfaceVariant).apply {
                 setPadding(0, dp(2), 0, 0)
             })
             panel.addView(head, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -752,8 +766,8 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                 val row = LinearLayout(context).apply {
                     orientation = HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    minimumHeight = dp(44)
-                    setPadding(dp(9), dp(5), dp(9), dp(5))
+                    minimumHeight = dp(LayoutMetrics.minTap)
+                    setPadding(dp(9), dp(6), dp(9), dp(6))
                     contentDescription = if (duration.isNotEmpty()) str(R.string.job_desc_duration, name, runState(job), duration)
                         else str(R.string.job_desc_short, name, runState(job))
                     if (Build.VERSION.SDK_INT >= 21) {
@@ -769,11 +783,11 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                 }
                 row.addView(JobStatusView(context, outcome, color, glyph),
                     LayoutParams(dp(17), dp(17)).apply { marginEnd = dp(7) })
-                row.addView(text(name, 13, theme.onSurface, true).apply {
+                row.addView(text(name, LayoutMetrics.bodyText, theme.onSurface, true).apply {
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
                 }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-                if (duration.isNotEmpty()) row.addView(text(duration, 11, theme.onSurfaceVariant).apply {
+                if (duration.isNotEmpty()) row.addView(text(duration, LayoutMetrics.minText, theme.onSurfaceVariant).apply {
                     maxLines = 1
                     setPadding(dp(6), 0, 0, 0)
                 })
@@ -795,8 +809,8 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     ) {
         val card = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(48)
-            val pad = dp(if (compact) 6 else 10)
+            minimumHeight = dp(LayoutMetrics.minTap + 8)
+            val pad = dp(if (compact) 8 else 12)
             setPadding(dp(12), pad, dp(12), pad)
             if (action == null) background = shape(theme.surfaceContainerLowest, theme.radiusLarge)
             else tap(theme.surfaceContainerLowest, theme.radiusLarge, action)
@@ -814,32 +828,32 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             if (owner.isNotBlank()) {
-                addView(text(if (saved) str(R.string.s_0732, owner) else owner, 11,
+                addView(text(if (saved) str(R.string.s_0732, owner) else owner, LayoutMetrics.minText,
                     if (saved) theme.primary else theme.onSurfaceVariant, saved).apply {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     setPadding(0, 0, 0, dp(2))
                 })
             }
-            addView(text(title, 14, if (day && owner.isNotBlank()) theme.tertiary else theme.onSurface, true).apply {
+            addView(text(title, LayoutMetrics.titleText, if (day && owner.isNotBlank()) theme.tertiary else theme.onSurface, true).apply {
                 if (action != null) {
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
                 }
             })
-            if (caption.isNotBlank()) addView(text(caption, 12, theme.onSurfaceVariant).apply {
+            if (caption.isNotBlank()) addView(text(caption, LayoutMetrics.minText + 1, theme.onSurfaceVariant).apply {
                 setPadding(0, dp(4), 0, 0)
                 if (action != null) {
                     maxLines = if (compact) 1 else 3
                     ellipsize = TextUtils.TruncateAt.END
                 }
             })
-            if (meta.isNotBlank()) addView(text(meta, 11, theme.onSurfaceVariant).apply {
+            if (meta.isNotBlank()) addView(text(meta, LayoutMetrics.minText, theme.onSurfaceVariant).apply {
                 setPadding(0, dp(6), 0, 0)
             })
         }
         card.addView(body, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        append(card, if (compact) 3 else 5)
+        append(card, if (compact) LayoutMetrics.rowGapCompact else LayoutMetrics.rowGap)
     }
 }
 

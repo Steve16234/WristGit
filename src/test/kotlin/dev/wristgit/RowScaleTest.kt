@@ -19,7 +19,7 @@ class RowScaleTest {
         val top = rowScale(0, 30, 100f, 200)
         assertEquals(top, rowScale(170, 200, 100f, 200))
         assertEquals(top, rowScale(80, 110, 180f, 200))
-        assertTrue(top >= .74f && top < 1f)
+        assertTrue(top >= LayoutMetrics.curveScaleFloor && top < 1f)
         assertTrue(rowScale(20, 50, 100f, 200) > top)
     }
 }

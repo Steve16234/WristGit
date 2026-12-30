@@ -18,14 +18,10 @@ import java.util.concurrent.Future
 class MainActivity : Activity() {
     private val pool = Executors.newFixedThreadPool(2)
     private val prefs by lazy { Preferences(this) }
-    private var browser: RepositoryBrowser? = null
     private lateinit var downloads: Downloads
-    private var settings: SettingsScreen? = null
     private lateinit var session: Session
     private lateinit var page: TerminalPage
-    private var loginVisible = false
     private var auth: Future<*>? = null
-    private var updateVisible = false
     private var updateChecking = false
     private var updateDialog: WristDialog? = null
     @Volatile private var version = 0
@@ -35,6 +31,7 @@ class MainActivity : Activity() {
     private var query = ""
     private val recent = mutableListOf<String>()
     private lateinit var pager: SwipePager
+    private lateinit var nav: Navigation
     private val selected get() = if (repo == null) home else tab
     private val favorites by lazy { getPreferences(MODE_PRIVATE) }
     private val config by lazy { getSharedPreferences("config", MODE_PRIVATE) }
@@ -47,6 +44,8 @@ class MainActivity : Activity() {
         downloads = Downloads(this, savedInstanceState)
         pager = SwipePager(this)
         pager.neighbor = ::neighbor
+        nav = Navigation(pager)
+        nav.onChanged = ::syncSecure
         home = prefs[Options.start]
         applyPreferences()
         setContentView(pager)
@@ -68,9 +67,8 @@ class MainActivity : Activity() {
     }
 
     private fun browse(action: RepositoryBrowser.() -> Unit) {
-        val screen = RepositoryBrowser(this, pager, page, RepositoryApi(repo.orEmpty(), session.token),
-            pool, downloads, { browser = null }, ::relogin, session.login)
-        browser = screen
+        val screen = RepositoryBrowser(this, RepositoryApi(repo.orEmpty(), session.token),
+            pool, downloads, nav, ::relogin, session.login)
         screen.action()
     }
 
@@ -96,14 +94,17 @@ class MainActivity : Activity() {
         GitHub.configureRelay(prefs[Options.acceleration], prefs.relayConfig())
         pager.swipeEnabled = prefs[Options.swipe]
         pager.animationScale = prefs[Options.animation] / 100f
-        if (loginVisible || prefs[Options.secure]) window.addFlags(FLAG_SECURE)
+        syncSecure()
+    }
+
+    private fun syncSecure() {
+        if (nav.currentKind == NavKind.LOGIN || prefs[Options.secure]) window.addFlags(FLAG_SECURE)
         else window.clearFlags(FLAG_SECURE)
     }
 
     private fun openSettings() {
-        val screen = SettingsScreen(pager, prefs, favorites, ::applyPreferences, pool,
-            account = { destination(null, 2) }, checkUpdates = { checkForUpdate(manual = true) })
-        settings = screen
+        val screen = SettingsScreen(pager, nav, prefs, favorites, ::applyPreferences, pool,
+            checkUpdates = { checkForUpdate(manual = true) })
         screen.open()
     }
 
@@ -116,93 +117,65 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
-        if (updateVisible) {
-            closeUpdate()
-            return
-        }
-        browser?.let {
-            it.back()
-            return
-        }
-        settings?.let {
-            it.back()
-            return
-        }
-        when {
-            loginVisible -> render()
-            repo != null -> {
-                repo = null
-                render()
-            }
-            home != 0 -> select(0)
-            else -> super.onBackPressed()
-        }
+        if (nav.back()) return
+        if (home != 0) select(0) else super.onBackPressed()
     }
 
     private fun neighbor(step: Int): Slide? {
-        if (updateVisible) return null
-        browser?.let { return if (step < 0) it.previous() else null }
-        settings?.let { return if (step < 0) it.previous() else null }
-        val next = selected + step
-        return when {
-            next in 0..2 -> destination(repo, next)
-            next < 0 && repo != null -> destination(null, home)
-            else -> null
+        val kind = nav.currentKind ?: return null
+        if (kind == NavKind.UPDATE || kind == NavKind.LOGIN) return null
+        if (step < 0) return nav.backSlide()
+        if (kind == NavKind.HOME || kind == NavKind.REPO) {
+            val next = selected + 1
+            if (next in 0..2) return nav.switchSlide(destination(repo, next), 1)
         }
+        return null
     }
 
     private fun select(index: Int) {
         val step = index.compareTo(selected)
-        if (step != 0) pager.slideTo(step, destination(repo, index))
+        if (step != 0) nav.switch(destination(repo, index), step)
     }
 
     private fun open(name: String) {
-        repo = name
-        tab = 0
-        render()
+        nav.push(destination(name, 0))
     }
 
     private fun community(action: Community.() -> Unit) = browse { communityScreen().action() }
 
     private fun RepositoryBrowser.communityScreen() =
-        Community(this, session.login, session.token, { name ->
-            browser = null
-            this@MainActivity.open(name)
-        }, ::relogin)
+        Community(this, session.login, session.token, { name -> this@MainActivity.open(name) }, ::relogin)
 
     /** Clear an expired session and offer one tap back to the account page. */
     private fun relogin(page: TerminalPage) {
         session.clear()
         page.resetBody()
         page.card(str(R.string.s_0109), str(R.string.s_0110)) {
-            browser = null
-            settings = null
             repo = null
             home = 2
             render()
         }
     }
 
-    private fun newPage(title: String, back: (() -> Unit)? = null) {
-        page = TerminalPage(this)
-        page.header(title, back)
-        pager.show(page)
+    private fun newPage(title: String, kind: NavKind) {
+        val target = TerminalPage(this)
+        target.header(title, nav::back)
+        nav.push(NavPage<TerminalPage>(target, { page = target }, kind,
+            onLeave = { if (kind == NavKind.LOGIN) resetAuth() }))
     }
 
+    /** 重建当前根级页面（搜索提交、登出、重新登录）。 */
     private fun render() {
-        updateVisible = false
-        val current = destination(repo, selected)
-        pager.show(current.view)
-        current.activate()
+        nav.reset(destination(repo, selected))
     }
 
-    private fun destination(name: String?, index: Int): Slide {
+    private fun destination(name: String?, index: Int): NavPage<TerminalPage> {
         val target = TerminalPage(this)
         if (name == null) {
             target.header(getString(R.string.app_name))
             target.tabs(listOf(str(R.string.s_0317), str(R.string.s_0101), str(R.string.s_0318)), index, ::select)
         } else {
-            target.header(name, ::onBackPressed)
+            target.header(name, nav::back)
             target.tabs(listOf(str(R.string.s_0319), str(R.string.tab_issue), str(R.string.tab_pr)), index, ::select)
         }
         val path = when {
@@ -221,12 +194,12 @@ class MainActivity : Activity() {
         }
         val repositoryList = name == null && index in 0..1
         val status = path?.let { target.loading(str(R.string.s_0108)) }
-        return Slide(target) {
-            settings = null
-            resetAuth()
+        return NavPage<TerminalPage>(target, {
             repo = name
             if (name == null) home = index else tab = index
             page = target
+        }, if (name == null) NavKind.HOME else NavKind.REPO, firstShow = {
+            resetAuth()
             if (name != null && index == 0) {
                 val id = version
                 target.inlineReadme(this, RepositoryApi(name, session.token), pool, { version == id },
@@ -258,7 +231,7 @@ class MainActivity : Activity() {
                         }
                     }).start(status)
             } else if (path != null && status != null) fetch(path, status)
-        }
+        })
     }
 
     private fun repositoryTools(name: String) = browse {
@@ -327,10 +300,7 @@ class MainActivity : Activity() {
                 else if (pull) community { createPull(name) }
                 else community {
                     composeIssue(name) {
-                        if (repo == name && tab == 1) {
-                            this@MainActivity.browser = null
-                            render()
-                        }
+                        if (repo == name && tab == 1) this@MainActivity.nav.back()
                     }
                 }
             }, secondary = ::find)
@@ -543,7 +513,6 @@ class MainActivity : Activity() {
                 val start = (number - 1) * PAGE_SIZE
                 for (name in keys.drop(start).take(PAGE_SIZE)) {
                     list.card(name.substringAfter('/'), owner = name.substringBefore('/')) {
-                        browser = null
                         this@MainActivity.open(name)
                     }
                 }
@@ -590,7 +559,7 @@ class MainActivity : Activity() {
     }
 
     private fun promptUpdate(info: UpdateInfo, manual: Boolean) {
-        if (updateVisible || updateDialog?.isShowing == true) return
+        if (nav.currentKind == NavKind.UPDATE || updateDialog?.isShowing == true) return
         if (!manual && prefs.skippedUpdate() == info.version) return
         val message = buildString {
             append(str(R.string.s_0371)).append(currentVersion().ifEmpty { str(R.string.s_0372) })
@@ -610,16 +579,8 @@ class MainActivity : Activity() {
 
     private fun openUpdatePage(info: UpdateInfo) {
         resetAuth()
-        browser = null
-        settings = null
-        updateVisible = true
-        newPage(str(R.string.s_0378), ::closeUpdate)
+        newPage(str(R.string.s_0378), NavKind.UPDATE)
         showUpdatePage(info)
-    }
-
-    private fun closeUpdate() {
-        updateVisible = false
-        render()
     }
 
     private fun showUpdatePage(info: UpdateInfo) {
@@ -642,10 +603,10 @@ class MainActivity : Activity() {
             button.isEnabled = false
             status.text = str(R.string.s_0384)
             installer.install(file, { message ->
-                runOnUiThread { if (updateVisible && page === target) status.text = message }
+                runOnUiThread { if (nav.currentKind == NavKind.UPDATE && page === target) status.text = message }
             }) { started ->
                 runOnUiThread {
-                    if (!updateVisible || page !== target) return@runOnUiThread
+                    if (nav.currentKind != NavKind.UPDATE || page !== target) return@runOnUiThread
                     if (started) status.text = str(R.string.s_0385)
                     else {
                         installing = false
@@ -666,7 +627,7 @@ class MainActivity : Activity() {
             status.text = str(R.string.s_0389)
             installer.download(info, { done, total ->
                 runOnUiThread {
-                    if (!updateVisible || page !== target) return@runOnUiThread
+                    if (nav.currentKind != NavKind.UPDATE || page !== target) return@runOnUiThread
                     val percent = if (total > 0) " · ${done * 100 / total}%" else ""
                     val of = if (total > 0) " / ${bytesLabel(total)}" else ""
                     status.text = str(R.string.s_0390, (bytesLabel(done)), of, percent)
@@ -674,7 +635,7 @@ class MainActivity : Activity() {
             }) { file, error ->
                 runOnUiThread {
                     busy = false
-                    if (!updateVisible || page !== target) return@runOnUiThread
+                    if (nav.currentKind != NavKind.UPDATE || page !== target) return@runOnUiThread
                     button.isEnabled = true
                     button.text = str(R.string.s_0387)
                     if (file != null) {
@@ -720,15 +681,13 @@ class MainActivity : Activity() {
         auth?.cancel(true)
         auth = null
         window.clearFlags(FLAG_KEEP_SCREEN_ON)
-        loginVisible = false
         applyPreferences()
     }
 
     private fun loginForm(device: Boolean, githubApp: Boolean = false, editApp: Boolean = false) {
         resetAuth()
         window.addFlags(FLAG_SECURE)
-        loginVisible = true
-        newPage(if (githubApp) str(R.string.s_0395) else if (device) str(R.string.s_0402) else str(R.string.s_0357), ::render)
+        newPage(if (githubApp) str(R.string.s_0395) else if (device) str(R.string.s_0402) else str(R.string.s_0357), NavKind.LOGIN)
         val configured = if (githubApp) appClientId().orEmpty() else getString(R.string.oauth_client_id)
         if (device && !editApp && configured.isNotBlank() && configured != "unset") {
             startLogin(true, configured, githubApp)
@@ -768,9 +727,9 @@ class MainActivity : Activity() {
 
     private fun startLogin(device: Boolean, value: String, githubApp: Boolean) {
         val id = version
-        newPage(str(R.string.s_0409), ::render)
+        newPage(str(R.string.s_0409), NavKind.LOGIN)
         page.loading(str(R.string.s_0410))
-        page.button(str(R.string.s_0113), action = ::render)
+        page.button(str(R.string.s_0113), action = nav::back)
         auth = pool.submit {
             try {
                 val token = if (device) {
@@ -792,24 +751,24 @@ class MainActivity : Activity() {
                     else -> str(R.string.s_0411)
                 }
                 update(id) {
-                    newPage(str(R.string.s_0412), ::render)
+                    newPage(str(R.string.s_0412), NavKind.LOGIN)
                     window.clearFlags(FLAG_KEEP_SCREEN_ON)
                     page.message(message)
                     page.button(str(R.string.s_0121), primary = true) { loginForm(device, githubApp) }
-                    page.button(str(R.string.s_0413), action = ::render)
+                    page.button(str(R.string.s_0413), action = nav::back)
                 }
             }
         }
     }
 
     private fun showCode(code: String, githubApp: Boolean) {
-        newPage(if (githubApp) str(R.string.s_0414) else str(R.string.s_0402), ::render)
+        newPage(if (githubApp) str(R.string.s_0414) else str(R.string.s_0402), NavKind.LOGIN)
         if (prefs[Options.keepCode]) window.addFlags(FLAG_KEEP_SCREEN_ON)
         if (!githubApp) page.message(str(R.string.s_0415), 12)
         page.message(str(R.string.s_0416))
         page.message(str(R.string.device_login_url), highlight = true)
         page.code(code)
         page.message(str(R.string.s_0417), 12)
-        page.button(str(R.string.s_0113), action = ::render)
+        page.button(str(R.string.s_0113), action = nav::back)
     }
 }

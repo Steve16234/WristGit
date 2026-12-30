@@ -6,38 +6,25 @@ import java.util.concurrent.ExecutorService
 
 internal class RepositoryBrowser(
     val activity: Activity,
-    private val pager: SwipePager,
-    initial: TerminalPage,
     private val api: RepositoryApi,
     val pool: ExecutorService,
     val downloads: Downloads,
-    private val close: () -> Unit,
+    private val nav: Navigation,
     private val unauthorized: (TerminalPage) -> Unit = {},
     private val login: String = ""
 ) {
-    private val history = mutableListOf(initial)
     private val social get() = Community(this, login, api.token, {}, unauthorized)
     private val accent = Preferences(activity)[Options.palette].light
     private var generation = 0
 
-    fun contains(page: TerminalPage) = page in history
+    fun contains(page: TerminalPage) = nav.contains(page)
 
-    fun previous(): Slide = Slide(history[history.lastIndex - 1]) {
-        generation++
-        history.removeAt(history.lastIndex)
-        if (history.size == 1) close()
-    }
-
-    fun back() {
-        if (history.size > 1) pager.slideTo(-1, previous())
-    }
+    fun back() = nav.back()
 
     fun open(title: String, render: (TerminalPage) -> Unit) {
         val target = TerminalPage(activity)
         target.header(title, ::back)
-        pager.slideTo(1, Slide(target) {
-            history.add(target)
-        })
+        nav.push(NavPage<TerminalPage>(target, {}, NavKind.BROWSER, onLeave = { generation++ }))
         render(target)
     }
 

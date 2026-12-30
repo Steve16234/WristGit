@@ -11,11 +11,11 @@ import android.widget.Toast
 /** Each screen is rebuilt on return so a new palette or text size applies to its parent too. */
 internal class SettingsScreen(
     private val pager: SwipePager,
+    private val nav: Navigation,
     private val prefs: Preferences,
     private val favorites: SharedPreferences,
     private val applyChanges: () -> Unit,
     private val executor: Executor,
-    private val account: () -> Slide,
     private val checkUpdates: () -> Unit = {}
 ) {
     private class Screen(val title: String, val content: TerminalPage.() -> Unit) {
@@ -23,7 +23,7 @@ internal class SettingsScreen(
     }
 
     private val context = pager.context
-    private val stack = mutableListOf<Screen>()
+    private var currentScreen: Screen? = null
     private lateinit var visible: TerminalPage
 
     fun open() = push(str(R.string.s_0360)) {
@@ -45,35 +45,27 @@ internal class SettingsScreen(
     }
 
     private fun push(title: String, content: TerminalPage.() -> Unit) {
-        stack.lastOrNull()?.scroll = visible.body.scrollY
-        val screen = Screen(title, content)
-        pager.slideTo(1, build(screen) { stack.add(screen) })
+        if (::visible.isInitialized) currentScreen?.scroll = visible.body.scrollY
+        nav.push(build(Screen(title, content)))
     }
 
-    private fun build(screen: Screen, activate: () -> Unit): Slide {
+    private fun build(screen: Screen): NavPage<TerminalPage> {
         val target = TerminalPage(context)
         target.header(screen.title, ::back)
         screen.content(target)
         if (screen.scroll > 0) target.post { target.body.scrollTo(0, screen.scroll) }
-        return Slide(target) {
-            activate()
+        return NavPage<TerminalPage>(target, {
             visible = target
-        }
+            currentScreen = screen
+        }, NavKind.SETTINGS)
     }
 
-    fun previous(): Slide {
-        if (stack.size <= 1) return account()
-        return build(stack[stack.lastIndex - 1]) { stack.removeAt(stack.lastIndex) }
-    }
-
-    fun back() = pager.slideTo(-1, previous())
+    fun back() = nav.back()
 
     private fun refresh() {
-        val screen = stack.last()
+        val screen = currentScreen ?: return
         screen.scroll = visible.body.scrollY
-        val replacement = build(screen) {}
-        pager.show(replacement.view)
-        replacement.activate()
+        nav.replace(build(screen))
     }
 
     private fun TerminalPage.toggle(option: Option<Boolean>) {

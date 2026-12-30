@@ -90,17 +90,17 @@ internal class WristDialog(
             super.onMeasure(widthMeasureSpec, capped)
         }
     }
-    private val messageView = label("", 13, theme.onSurfaceVariant).apply {
+    private val messageView = label("", LayoutMetrics.bodyText, theme.onSurfaceVariant).apply {
         setPadding(dp(14), dp(8), dp(14), dp(10))
     }
-    private val titleView = label("", 16, theme.onSurface, true).apply {
+    private val titleView = label("", 17, theme.onSurface, true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setPadding(dp(16), dp(14), dp(16), dp(11))
     }
     private val dividerView = View(context).apply { setBackgroundColor(theme.outlineVariant) }
     private val buttonBar = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val hintView = label("", 11, theme.onSurfaceVariant).apply {
+    private val hintView = label("", LayoutMetrics.minText, theme.onSurfaceVariant).apply {
         setPadding(dp(16), dp(6), dp(16), dp(10))
     }
     private val root = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -190,7 +190,7 @@ internal class WristDialog(
             spec.danger -> theme.error
             else -> theme.onSurface
         }
-        return label(spec.label, 13, color, true).apply {
+        return label(spec.label, LayoutMetrics.titleText, color, true).apply {
             gravity = Gravity.CENTER
             minimumHeight = dp(48)
             setPadding(dp(8), dp(6), dp(8), dp(6))
@@ -212,7 +212,7 @@ internal class WristDialog(
             selected -> theme.tertiary
             else -> theme.onSurface
         }
-        return label(text, 13, color, selected).apply {
+        return label(text, LayoutMetrics.bodyText, color, selected).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(dp(16), dp(8), dp(16), dp(8))
