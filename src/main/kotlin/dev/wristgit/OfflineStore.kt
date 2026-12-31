@@ -67,24 +67,25 @@ internal class OfflineShelf(private val drafts: Boolean) {
 /** Each pending request captures its own account scope. Rotation retains memory-only drafts. */
 internal object Offline {
     private val worker = Executors.newSingleThreadScheduledExecutor()
-    @Volatile var current: Scope? = null
-        private set
+    // Retain session-only drafts while locked, but expose no account data to the UI.
+    @Volatile private var retained: Scope? = null
+    val current: Scope? get() = retained?.takeUnless { it.session.locked }
 
     @Synchronized fun bind(session: Session, prefs: SharedPreferences) {
-        if (current?.account == session.login && current?.prefs === prefs) return
-        current = Scope(session, prefs)
+        if (retained?.account == session.storageName && retained?.prefs === prefs) return
+        retained = Scope(session, prefs)
     }
 
-    @Synchronized fun clearSession() { current = null }
+    @Synchronized fun clearSession() { retained = null }
 
     @Synchronized fun erase() {
         val scope = current ?: return
         scope.prefs.edit().remove("offline.files").remove("offline.drafts").apply()
-        current = Scope(scope.session, scope.prefs)
+        retained = Scope(scope.session, scope.prefs)
     }
 
     class Scope(val session: Session, val prefs: SharedPreferences) {
-        val account = session.login
+        val account = session.storageName
         @Volatile var memoryOnly = Build.VERSION.SDK_INT < 23 || (account.isNotEmpty() && !session.persistent)
             private set
 
@@ -121,13 +122,16 @@ internal object Offline {
                     if (memoryOnly) return
                     worker.schedule({
                         synchronized(Offline) {
-                            if (current !== this@Scope || expected != revision) return@schedule
+                            if (retained !== this@Scope || expected != revision) return@schedule
                         }
                         val box = runCatching { session.seal(shelf.encode(account)) }.getOrNull()
                         synchronized(Offline) {
-                            if (current !== this@Scope || expected != revision) return@schedule
-                            if (box == null) memoryOnly = true
-                            // Never fall back to plaintext, including on Keystore failure.
+                            if (retained !== this@Scope || expected != revision) return@schedule
+                            if (box == null) {
+                                // A transient key failure must not delete the last encrypted snapshot.
+                                memoryOnly = true
+                                return@schedule
+                            }
                             prefs.edit().putString(id, box).apply()
                         }
                     }, delay, TimeUnit.MILLISECONDS)

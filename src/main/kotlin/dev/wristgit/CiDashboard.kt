@@ -43,7 +43,9 @@ internal fun Community.ciDashboard() = browser.open("CI 监控") { page ->
         page.message("请先登录")
         return@open
     }
-    val store = CiWatch.forUser(login)
+    val scope = Offline.current?.takeIf { it.session.login == login && it.session.token == token }
+        ?: return@open
+    val store = CiWatch.forUser(scope.account)
     val repos = ciNames(store.token).toMutableList()
     var revision = 0
     fun display(manage: Boolean) {
@@ -54,8 +56,8 @@ internal fun Community.ciDashboard() = browser.open("CI 监控") { page ->
             val field = page.field("作者/仓库名")
             field.isSaveEnabled = false
             fun save() {
-                if (!CiWatch.active(store)) return
-                if (repos.isEmpty()) store.clear() else store.save(login, repos.joinToString("\n"))
+                if (Offline.current !== scope || !CiWatch.active(store)) return
+                if (repos.isEmpty()) store.clear() else store.save(scope.account, repos.joinToString("\n"))
                 display(false)
             }
             page.button("添加关注", primary = true) {
@@ -102,7 +104,7 @@ internal fun Community.ciDashboard() = browser.open("CI 监控") { page ->
                     GitHub.get(ciLatestPath(repo), token).getJSONArray("workflow_runs").optJSONObject(0)
                 }
                 browser.activity.runOnUiThread {
-                    if (request != revision || !CiWatch.active(store) ||
+                    if (request != revision || Offline.current !== scope || !CiWatch.active(store) ||
                         browser.activity.isFinishing || browser.activity.isDestroyed) return@runOnUiThread
                     page.removeStatus(marker)
                     result.fold({ run ->

@@ -51,7 +51,7 @@ class MainActivity : Activity() {
         applyPreferences()
         setContentView(pager)
         CiWatch.init(this)
-        session = Session(getSharedPreferences("session", MODE_PRIVATE))
+        session = Session.primary(getSharedPreferences("session", MODE_PRIVATE))
         render()
         if (firstLaunch) checkForUpdate(manual = false)
     }
@@ -171,17 +171,14 @@ class MainActivity : Activity() {
             this@MainActivity.open(name)
         }, ::relogin)
 
-    /** Clear an expired session and offer one tap back to the account page. */
-    private fun relogin(page: TerminalPage) {
-        session.clear()
-        page.resetBody()
-        page.card(str(R.string.s_0109), str(R.string.s_0110)) {
-            browser = null
-            settings = null
-            repo = null
-            home = 2
-            render()
-        }
+    /** Remove the authenticated back stack while retaining this account's locked data. */
+    private fun relogin(@Suppress("UNUSED_PARAMETER") page: TerminalPage) {
+        session.expire()
+        browser = null
+        settings = null
+        repo = null
+        home = 2
+        render()
     }
 
     private fun newPage(title: String, back: (() -> Unit)? = null) {
@@ -246,14 +243,7 @@ class MainActivity : Activity() {
                         if (index == 1) search(target) else discoveryStatus(target)
                     },
                     showRepo = { row -> showRepo(row) },
-                    onUnauthorized = {
-                        session.clear()
-                        target.card(str(R.string.s_0109), str(R.string.s_0110)) {
-                            repo = null
-                            home = 2
-                            render()
-                        }
-                    }).start(status)
+                    onUnauthorized = { relogin(target) }).start(status)
             } else if (path != null && status != null) fetch(path, status)
         }
     }
@@ -450,12 +440,7 @@ class MainActivity : Activity() {
                         removeFooter()
                         pages.fail()
                         if (e is GitHub.Unauthorized) {
-                            session.clear()
-                            page.card(str(R.string.s_0109), str(R.string.s_0110)) {
-                                repo = null
-                                home = 2
-                                render()
-                            }
+                            relogin(page)
                         } else {
                             footer = page.button(str(R.string.s_0111, (userMessage(e)))) { load() }
                         }
@@ -524,13 +509,14 @@ class MainActivity : Activity() {
             )
             page.message(str(R.string.s_0356), 12)
         } else {
+            if (session.locked) page.message("登录已失效。验证原账号后可恢复草稿、离线阅读和 CI 关注。", 12)
             page.button(str(R.string.s_0357), primary = true) { loginForm(false) }
             page.button(str(R.string.s_0358)) { loginForm(true, githubApp = appClientId() != null) }
             page.message(str(R.string.s_0359), 12)
         }
         if (session.token.isBlank()) page.setting(str(R.string.s_0355), favorites.all.size.toString(),
             icon = R.drawable.ic_star, action = ::savedRepositories)
-        page.setting("离线阅读", icon = R.drawable.ic_file) { browse { offlineLibrary() } }
+        if (!session.locked) page.setting("离线阅读", icon = R.drawable.ic_file) { browse { offlineLibrary() } }
         page.actions(str(R.string.s_0360), str(R.string.s_0361), false, ::openSettings) { browse { tasks() } }
         page.setting(if (session.token.isBlank()) str(R.string.s_0362) else str(R.string.s_0363),
             icon = R.drawable.ic_key, action = ::accountOptions)
@@ -707,7 +693,7 @@ class MainActivity : Activity() {
             options.add(str(R.string.s_0397) to { loginForm(true) })
         }
         options.add(str(R.string.s_0357) to { loginForm(false) })
-        if (signedIn) options.add(str(R.string.s_0398) to {
+        if (signedIn || session.locked) options.add(str(R.string.s_0398) to {
             if (prefs[Options.confirmLogout]) {
                 showDialogSecurely(WristDialog.confirm(this, str(R.string.s_0399), str(R.string.s_0400),
                     str(R.string.s_0401), str(R.string.s_0113)) { logout() })
@@ -782,10 +768,13 @@ class MainActivity : Activity() {
                     }
                 } else value
                 if (id != version) return@submit
-                val name = GitHub.get("/user", token).getString("login")
+                val identity = GitHub.get("/user", token)
+                val name = identity.getString("login")
+                val userId = identity.getLong("id")
+                require(name.isNotBlank() && userId > 0)
                 update(id) {
                     if (device) config.edit().putString(if (githubApp) "github_app_client" else "client", value).apply()
-                    session.save(name, token)
+                    session.saveVerified(name, userId, token)
                     render()
                 }
             } catch (e: Exception) {

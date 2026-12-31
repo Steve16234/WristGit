@@ -18,6 +18,17 @@ private const val PROVIDER = "AndroidKeyStore"
 private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
 internal class Session(private val prefs: SharedPreferences, private val alias: String = ALIAS) {
+    companion object {
+        // One login per app process, including on API 19–22 across Activity recreation.
+        private var primary: Session? = null
+        @Synchronized fun primary(prefs: SharedPreferences): Session =
+            primary ?: Session(prefs).also { primary = it }
+    }
+
+    private var owner: AccountOwner? = null
+    val storageName get() = owner?.storageName.orEmpty()
+    @Volatile var locked = false
+        private set
     var token = ""
         private set
     var login = ""
@@ -26,19 +37,31 @@ internal class Session(private val prefs: SharedPreferences, private val alias: 
         private set
 
     init {
+        if (alias == ALIAS) locked = prefs.contains("locked")
         if (Build.VERSION.SDK_INT >= 23 && prefs.contains("box")) {
-            try {
-                val cipher = Cipher.getInstance(TRANSFORMATION)
-                cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, readBytes("iv")))
-                val json = JSONObject(cipher.doFinal(readBytes("box")).toString(Charsets.UTF_8))
-                login = json.getString("login")
-                token = json.getString("token")
-                persistent = true
-            } catch (_: Exception) {
-                clear()
+            runCatching { restore() }.onFailure {
+                // A temporarily unavailable Keystore is not a request to erase local records.
+                if (alias == ALIAS) locked = true else clear()
             }
         }
-        if (alias == ALIAS) Offline.bind(this, prefs)
+        if (alias == ALIAS && !locked) Offline.bind(this, prefs)
+    }
+
+    private fun restore() {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, readBytes("iv")))
+        val json = JSONObject(cipher.doFinal(readBytes("box")).toString(Charsets.UTF_8))
+        val name = json.getString("login")
+        val value = json.getString("token")
+        if (alias == ALIAS) {
+            owner = AccountOwner(json.optString("storageName", name), json.optLong("accountId"))
+            locked = locked || value.isEmpty()
+        }
+        if (!locked) {
+            login = name
+            token = value
+            persistent = true
+        }
     }
 
     private fun readBytes(name: String): ByteArray =
@@ -56,28 +79,66 @@ internal class Session(private val prefs: SharedPreferences, private val alias: 
         KeyGenerator.getInstance("AES", PROVIDER).apply { init(spec) }.generateKey()
     }
 
+    // Auxiliary stores (CI names, relay configuration) do not own the app session.
     fun save(name: String, value: String) {
+        check(alias != ALIAS)
         reset()
         login = name
         token = value
-        if (Build.VERSION.SDK_INT < 23) {
-            if (alias == ALIAS) Offline.bind(this, prefs)
-            return
+        persist()
+    }
+
+    /** Called only after GET /user succeeds for the supplied credential. */
+    fun saveVerified(name: String, id: Long, value: String) {
+        require(alias == ALIAS && name.isNotBlank() && id > 0 && value.isNotBlank())
+        if (locked && owner == null && prefs.contains("box")) {
+            // Retry a failed cold-start read before deciding whose data to remove.
+            runCatching { restore() }
         }
+        val previous = owner
+        if (previous == null || !previous.matches(name, id)) {
+            reset()
+            owner = AccountOwner(name, id)
+        } else {
+            owner = previous.copy(id = id)
+        }
+        login = name
+        token = value
+        locked = false
+        persist()
+        Offline.bind(this, prefs)
+    }
+
+    fun expire() {
+        check(alias == ALIAS)
+        if (locked || owner == null) return
+        locked = true
+        token = ""
+        login = ""
+        // Replace the credential envelope with an encrypted owner-only record.
+        persist()
+    }
+
+    private fun persist() {
+        persistent = false
+        if (Build.VERSION.SDK_INT < 23) return
         try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, key())
-            val json = JSONObject().put("login", name).put("token", value)
+            val json = JSONObject().put("login", login).put("token", token)
+            owner?.let { json.put("accountId", it.id).put("storageName", it.storageName) }
             val data = cipher.doFinal(json.toString().toByteArray())
-            persistent = prefs.edit()
+            val saved = prefs.edit().remove("locked")
                 .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
                 .putString("box", Base64.encodeToString(data, Base64.NO_WRAP))
                 .commit()
+            persistent = saved && !locked
         } catch (_: Exception) {
-            // Keystore unavailable: keep the session only in memory.
-            prefs.edit().clear().apply()
+            // Discard obsolete credentials, not unrelated ciphertext.
+            val edit = prefs.edit().remove("iv").remove("box")
+            if (alias == ALIAS) edit.putString("locked", "1")
+            edit.apply()
         }
-        if (alias == ALIAS) Offline.bind(this, prefs)
     }
 
     // Only sealed records may leave memory. Bind records to the current account
@@ -87,7 +148,7 @@ internal class Session(private val prefs: SharedPreferences, private val alias: 
         return runCatching {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, key())
-            cipher.updateAAD("offline:$login".toByteArray())
+            cipher.updateAAD("offline:$storageName".toByteArray())
             val data = cipher.doFinal(value.toByteArray())
             Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + "." +
                 Base64.encodeToString(data, Base64.NO_WRAP)
@@ -100,7 +161,7 @@ internal class Session(private val prefs: SharedPreferences, private val alias: 
             val iv = Base64.decode(value.substringBefore('.'), Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
-            cipher.updateAAD("offline:$login".toByteArray())
+            cipher.updateAAD("offline:$storageName".toByteArray())
             cipher.doFinal(Base64.decode(value.substringAfter('.'), Base64.NO_WRAP)).toString(Charsets.UTF_8)
         }.getOrNull()
     }
@@ -115,6 +176,8 @@ internal class Session(private val prefs: SharedPreferences, private val alias: 
             Offline.clearSession()
             CiWatch.clear()
         }
+        owner = null
+        locked = false
         login = ""
         token = ""
         persistent = false

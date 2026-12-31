@@ -399,7 +399,7 @@
     <string name="s_0397">"OAuth 设备码登录"</string>
     <string name="s_0398">"退出登录"</string>
     <string name="s_0399">"退出登录？"</string>
-    <string name="s_0400">"保留本地收藏和设置。"</string>
+    <string name="s_0400">"将清除草稿、离线记录和 CI 关注，保留本地收藏和设置。"</string>
     <string name="s_0401">"退出"</string>
     <string name="s_0402">"设备码登录"</string>
     <string name="s_0403">"输入已启用 Device Flow 的 GitHub App Client ID（Iv 开头）。请勿填写 App ID、密钥或令牌。"</string>
