@@ -1,0 +1,68 @@
+name: Relay binary CI
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'relay/server/**'
+      - 'relay/auto-update.sh'
+      - '.github/workflows/relay-binary.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: wristgit-relay-binary
+  cancel-in-progress: true
+jobs:
+  build-publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: relay/server/go.mod
+          cache: false
+      - name: Test server and updater
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n relay/auto-update.sh
+          bash relay/auto-update.sh --test-selection
+          cd relay/server
+          go test -race ./...
+      - name: Build Linux binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cd relay/server
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags='-s -w' -o "../../dist/relay-linux-$arch" .
+          done
+          cd ../../dist
+          sha256sum relay-linux-amd64 relay-linux-arm64 > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wristgit-relay-linux
+          path: dist/
+          if-no-files-found: error
+      - name: Publish immutable server update
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="relay-build-${GITHUB_RUN_NUMBER}-${GITHUB_SHA}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Server build already published; not overwriting."
+            exit 0
+          fi
+          # Never attach a server build to an existing unrelated tag.
+          [[ -z "$(git ls-remote --tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$tag")" ]]
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "WristGit relay build $GITHUB_RUN_NUMBER" --prerelease --latest=false \
+            --notes "CI-tested Linux server binaries for commit $GITHUB_SHA. Not an Android app release." \
+            dist/relay-linux-amd64 dist/relay-linux-arm64 dist/SHA256SUMS

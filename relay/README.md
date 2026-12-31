@@ -14,6 +14,24 @@ This is not a VPN, an open forward proxy, or a mirror. It requires a host with w
 
 A `--native` installation also starts a separate HTTPS update file service on port **14313** for WristGit release APKs (the same content as the GitHub Releases assets). It uses its own certificate `update-cert.pem`/`update-key.pem` (`update-native.sh` generates it when missing; its SAN is the server's public IP; the app and CI pin this certificate). `GET /update/WristGit-<version>.apk` is public; `PUT` to the same path requires `Authorization: Bearer <relay token>` (the same token as the relay) and accepts only `WristGit-*.apk` names, 10 KB–128 MB, starting with an APK/ZIP header, stored under `/var/lib/wristgit-relay/updates` (writable through the systemd `StateDirectory=wristgit-relay`). Docker and non-`--native` modes do not start this service; when it is not running or a download fails, the app falls back to GitHub Releases.
 
+## CI 自动更新服务端 / Automatic server binary updates
+
+服务端源码（`relay/server/**`）或自动更新工作流变更推到 main 时，`Relay binary CI` 先运行 Go 测试，再交叉编译 Linux amd64 / arm64 二进制并发布带 SHA-256 校验清单的独立、不可覆盖的 **relay-build-...** prerelease。它不是 Android Release，不影响应用的最新版检查。手动触发该工作流也可生成当前版本二进制。
+
+On changes to relay server source on main, Relay binary CI tests the code and cross-compiles Linux amd64 and arm64. It publishes an immutable server-build prerelease with SHA-256 checksums, separate from the Android latest release.
+
+已有标准 `--native` systemd 服务（且当前正在正常运行）的服务器，只需一次用 root 执行本目录的 `sudo bash auto-update.sh --install`。脚本安装独立的 `wristgit-relay-auto-update.timer`，约每五分钟检查公开 GitHub 仓库中由 CI 发布的服务器二进制；自动选择当前 CPU 架构，核对 release 标签、SHA-256、现有凭据和 TLS 端口，自检通过才保留新程序，失败则回退 `/opt/wristgit-relay/relay.previous`。只替换并重启 `wristgit-relay.service`；不创建新账号，不需要 Docker、Go、GitHub/SSH 密码，不更改防火墙，也不通过 APK 公开内置令牌授权上传可执行文件。服务器需有 HTTPS 出网和 curl、python3、OpenSSL 等基础命令，信任 GitHub 仓库的发布权限。
+
+For an existing healthy standard native deployment, review and run `sudo bash auto-update.sh --install` once. The dedicated timer pulls CI builds every five minutes, verifies the release tag/checksum and native credentials, replaces only the root-owned relay binary, restarts only the relay service, and rolls back on failed TLS health checks. No Docker, Go compiler, SSH key, new service account or firewall change is required. Trust is placed in this repository's GitHub release permissions; downloaded binaries are not run as root.
+
+```sh
+systemctl status wristgit-relay-auto-update.timer --no-pager
+journalctl -u wristgit-relay-auto-update.service -n 30 --no-pager
+sudo systemctl disable --now wristgit-relay-auto-update.timer
+```
+
+关闭定时器不会停止线路服务；更新脚本仅支持既有标准原生安装，不会主动启动当前已停机的线路。
+
 ## 更新服务端 / Updating the server
 
 当前服务端支持 Actions 任务与步骤日志经线路传输，以及 14313 更新文件服务。旧服务端会拒绝日志存储域名，也不会提供更新文件服务。客户端不会自动切回直连，也不会向存储地址转发 GitHub 登录令牌。中继只校验目标主机和端口，无法读取加密请求路径。
