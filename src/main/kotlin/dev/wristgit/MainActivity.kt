@@ -202,7 +202,7 @@ class MainActivity : Activity() {
             target.header(getString(R.string.app_name))
             target.tabs(listOf(str(R.string.s_0317), str(R.string.s_0101), str(R.string.s_0318)), index, ::select)
         } else {
-            target.header(name, ::onBackPressed)
+            target.header(if (index == 0) name.substringBefore('/') else name, ::onBackPressed)
             target.tabs(listOf(str(R.string.s_0319), str(R.string.tab_issue), str(R.string.tab_pr)), index, ::select)
         }
         val path = when {
@@ -302,7 +302,8 @@ class MainActivity : Activity() {
 
     private fun repository(page: TerminalPage, name: String, index: Int): String? {
         return if (index == 0) {
-            page.actions(str(R.string.s_0329), str(R.string.s_0320), false, { browse { directory() } }) { repositoryTools(name) }
+            page.repositoryTitle(name.substringAfter('/'))
+            page.actions(str(R.string.s_0329), str(R.string.s_0320), true, { browse { directory() } }) { repositoryTools(name) }
             page.section(str(R.string.section_readme))
             null
         } else {
@@ -487,7 +488,7 @@ class MainActivity : Activity() {
         val stars = row.optInt("stargazers_count")
         val forks = row.optInt("forks_count")
         val stats = listOf(str(R.string.repo_stats_stars, stars), str(R.string.repo_stats_forks, forks), language)
-            .filter { it.isNotBlank() }.joinToString("   ·   ")
+            .filter { it.isNotBlank() }.joinToString("  ·  ")
         if (detail != null) {
             detail.card(name, description, stats)
         } else {

@@ -28,7 +28,7 @@ internal object Options {
     private fun flag(key: String, title: String, default: Boolean = true) =
         Option(key, title, default, true to str(R.string.s_0448), false to str(R.string.s_0119))
 
-    val palette = Option("palette", str(R.string.s_0449), Palette.GITHUB_LIGHT,
+    val palette = Option("palette", str(R.string.s_0449), Palette.MINT,
         Palette.GITHUB_LIGHT to str(R.string.s_0450),
         Palette.GITHUB to str(R.string.s_0451),
         Palette.PINK to str(R.string.s_0452), Palette.MINT to str(R.string.s_0453), Palette.BLUE to str(R.string.s_0454),
@@ -70,7 +70,7 @@ internal object Options {
 
 internal fun switchedPalette(current: Palette, previousDark: String?): Palette {
     if (current != Palette.GITHUB_LIGHT) return Palette.GITHUB_LIGHT
-    return Options.palette.resolve(previousDark).takeUnless { it == Palette.GITHUB_LIGHT } ?: Palette.GITHUB
+    return Options.palette.resolve(previousDark).takeUnless { it == Palette.GITHUB_LIGHT } ?: Options.palette.default
 }
 
 internal class Preferences(private val context: Context) {

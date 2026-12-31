@@ -11,9 +11,9 @@ class PreferencesTest {
     private val queries = Queries("android", "stars", "best", 10, "open", "updated")
 
     @Test fun missingOrObsoleteValuesFallBackToDefaults() {
-        assertEquals(Palette.GITHUB_LIGHT, Options.palette.resolve("retired"))
+        assertEquals(Palette.MINT, Options.palette.resolve("retired"))
         assertEquals(Palette.GITHUB, Options.palette.resolve("GITHUB"))
-        assertEquals(Palette.GITHUB_LIGHT, Options.palette.resolve(null))
+        assertEquals(Palette.MINT, Options.palette.resolve(null))
         assertEquals(Palette.PINK, Options.palette.resolve("PINK"))
         assertEquals(10, Options.limit.resolve(null))
         assertEquals(10, Options.limit.resolve("999"))
@@ -23,10 +23,10 @@ class PreferencesTest {
         assertEquals(Palette.MINT, Options.palette.resolve("MINT"))
     }
 
-    @Test fun darkModeDefaultsToGitHubAndRestoresCustomColors() {
-        assertEquals(Palette.GITHUB, switchedPalette(Palette.GITHUB_LIGHT, null))
-        assertEquals(Palette.GITHUB, switchedPalette(Palette.GITHUB_LIGHT, "retired"))
-        assertEquals(Palette.GITHUB, switchedPalette(Palette.GITHUB_LIGHT, "GITHUB_LIGHT"))
+    @Test fun darkModeDefaultsToMintAndRestoresCustomColors() {
+        assertEquals(Palette.MINT, switchedPalette(Palette.GITHUB_LIGHT, null))
+        assertEquals(Palette.MINT, switchedPalette(Palette.GITHUB_LIGHT, "retired"))
+        assertEquals(Palette.MINT, switchedPalette(Palette.GITHUB_LIGHT, "GITHUB_LIGHT"))
         for (dark in Palette.values().filterNot { it == Palette.GITHUB_LIGHT }) {
             val light = switchedPalette(dark, null)
             assertEquals(Palette.GITHUB_LIGHT, light)
