@@ -20,11 +20,12 @@ jobs:
         uses: android-actions/setup-android@v4
       - name: Install APK verification tools
         run: sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Restore and check release keystore
+      - name: Restore, convert and check release keystore
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
           if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" ]]; then
@@ -32,16 +33,27 @@ jobs:
             exit 1
           fi
           umask 077
-          keystore="$RUNNER_TEMP/wristgit-release.jks"
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
-          test -s "$keystore"
-          actual="$(keytool -exportcert -alias release -storetype JKS -keystore "$keystore" -storepass:env KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1)"
+          source_keystore="$RUNNER_TEMP/wristgit-release.jks"
+          keystore="$RUNNER_TEMP/wristgit-release.p12"
+          trap 'rm -f -- "$source_keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$source_keystore"
+          test -s "$source_keystore"
+          # The stored secret is unchanged; copy only the existing release key into PKCS12.
+          # Java PKCS12 uses the same password for its store and private key.
+          export SRC_KEY_PASSWORD="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          keytool -importkeystore -noprompt \
+            -srckeystore "$source_keystore" -srcstoretype JKS \
+            -srcstorepass:env KEYSTORE_PASSWORD -srckeypass:env SRC_KEY_PASSWORD -srcalias release \
+            -destkeystore "$keystore" -deststoretype PKCS12 \
+            -deststorepass:env KEYSTORE_PASSWORD -destkeypass:env KEYSTORE_PASSWORD -destalias release
+          unset SRC_KEY_PASSWORD
+          actual="$(keytool -exportcert -alias release -storetype PKCS12 -keystore "$keystore" -storepass:env KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1)"
           expected='4e4727f2c970ac0b353efa417586012e1104f541eec1879ccecb4b82b72cb051'
           if [[ "$actual" != "$expected" ]]; then
             echo '::error::Release keystore certificate does not match the fixed WristGit release certificate.'
             exit 1
           fi
-          printf 'WRISTGIT_KEYSTORE_PATH=%s\n' "$keystore" >> "$GITHUB_ENV"
+          printf 'WRISTGIT_KEYSTORE_PATH=%s\nWRISTGIT_KEYSTORE_TYPE=PKCS12\n' "$keystore" >> "$GITHUB_ENV"
       - name: Build signed release APK
         run: gradle testDebugUnitTest assembleRelease
         env:
@@ -49,7 +61,6 @@ jobs:
           WRISTGIT_CLIENT_ID: ${{ vars.WRISTGIT_CLIENT_ID }}
           WRISTGIT_BUILTIN_RELAY_TOKEN: ${{ secrets.WRISTGIT_BUILTIN_RELAY_TOKEN }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       - name: Verify release APK signature
         shell: bash
         run: |
@@ -105,7 +116,7 @@ jobs:
           retention-days: 30
       - name: Remove temporary release keystore
         if: always()
-        run: rm -f "$RUNNER_TEMP/wristgit-release.jks"
+        run: rm -f -- "$RUNNER_TEMP/wristgit-release.jks" "$RUNNER_TEMP/wristgit-release.p12"
 
   relay:
     runs-on: ubuntu-latest
