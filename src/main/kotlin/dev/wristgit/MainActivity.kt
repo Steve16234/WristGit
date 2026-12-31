@@ -213,9 +213,7 @@ class MainActivity : Activity() {
             }
             index == 1 -> search(target)
             else -> {
-                if (!target.round) {
-                    target.section(prefs.label(Options.topic) + " · " + prefs.label(Options.discoverSort))
-                }
+                discoveryStatus(target)
                 prefs.queries().discover()
             }
         }
@@ -244,9 +242,7 @@ class MainActivity : Activity() {
                 DiscoveryFeed(target, path, prefs[Options.limit], session.token, pool,
                     { action -> update(id, action) },
                     showHeader = {
-                        if (index == 1) search(target) else if (!target.round) {
-                            target.section(prefs.label(Options.topic) + " · " + prefs.label(Options.discoverSort))
-                        }
+                        if (index == 1) search(target) else discoveryStatus(target)
                     },
                     showRepo = { row -> showRepo(row) },
                     onUnauthorized = {
@@ -300,11 +296,15 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun discoveryStatus(page: TerminalPage) {
+        page.contextLine(prefs.label(Options.topic) + " · " + prefs.label(Options.discoverSort))
+    }
+
     private fun repository(page: TerminalPage, name: String, index: Int): String? {
         return if (index == 0) {
             page.repositoryTitle(name.substringAfter('/'))
-            page.actions(str(R.string.s_0329), str(R.string.s_0320), true, { browse { directory() } }) { repositoryTools(name) }
-            page.section(str(R.string.section_readme))
+            page.repositoryActions({ browse { directory() } }) { repositoryTools(name) }
+            page.contextLine(str(R.string.section_readme) + " · " + str(R.string.s_0046))
             null
         } else {
             val pull = index == 2

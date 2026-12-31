@@ -44,10 +44,10 @@ internal class TabStrip(context: Context) : LinearLayout(context) {
         val step = (last.right - first.left).toFloat() / childCount
         val unit = resources.displayMetrics.density
         val center = first.left + (position + 0.5f) * step
-        val barWidth = (step - 4f * unit).coerceAtLeast(0f)
-        val barHeight = first.height.toFloat() - 4f * unit
-        bar.set(center - barWidth / 2f, first.bottom - barHeight - 2f * unit,
-            center + barWidth / 2f, first.bottom - 2f * unit)
+        val barWidth = (step - 7f * unit).coerceAtLeast(0f)
+        val barHeight = first.height.toFloat() - 7f * unit
+        bar.set(center - barWidth / 2f, first.bottom - barHeight - 3.5f * unit,
+            center + barWidth / 2f, first.bottom - 3.5f * unit)
         canvas.drawRoundRect(bar, barHeight / 2f, barHeight / 2f, indicator)
         for (i in 0 until childCount) {
             val item = getChildAt(i) as TextView

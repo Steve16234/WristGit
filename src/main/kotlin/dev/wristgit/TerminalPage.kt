@@ -110,7 +110,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         body.isVerticalScrollBarEnabled = !round
         if (round) {
             body.isVerticalFadingEdgeEnabled = true
-            body.setFadingEdgeLength(dp(24))
+            body.setFadingEdgeLength(dp(9))
         }
         body.overScrollMode = OVER_SCROLL_NEVER
         descendantFocusability = FOCUS_BEFORE_DESCENDANTS
@@ -130,7 +130,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         // Leave room for the editor when the on-screen keyboard resizes the window.
         navigation.visibility = if (available < dp(120) && findFocus() is EditText) GONE else VISIBLE
         val navSide = if (round) w / 9 else side
-        navigation.setPadding(navSide, if (round) w / 14 else dp(4), navSide, dp(2))
+        navigation.setPadding(navSide, if (round) w / 16 else dp(2), navSide, 0)
         rows.setPadding(side, 0, side, if (round) w / 4 else dp(16))
         footerView?.setPadding(side, dp(2), side, dp(2))
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -255,7 +255,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val required = maxOf(dp(54), left.paint.measureText(left.text.toString()).roundToInt() + dp(12),
                     right.paint.measureText(right.text.toString()).roundToInt() + dp(12))
-                val sideBySide = fitsPair(MeasureSpec.getSize(widthMeasureSpec), gap, required)
+                val sideBySide = fitsPair(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight, gap, required)
                 if (paired != sideBySide) {
                     paired = sideBySide
                     orientation = if (sideBySide) HORIZONTAL else VERTICAL
@@ -347,12 +347,12 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     fun header(title: String, back: (() -> Unit)? = null) {
         val bar = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            val inset = if (round) resources.displayMetrics.widthPixels / 12 else dp(4)
-            setPadding(inset, 0, inset, 0)
-            minimumHeight = dp(if (round) 32 else 38)
+            val inset = if (round) resources.displayMetrics.widthPixels / 11 else dp(4)
+            setPadding(inset, 0, if (round) inset + dp(4) else inset, 0)
+            minimumHeight = dp(if (round) 26 else 30)
         }
         if (back != null) {
-            val arrow = text("‹", 24, theme.tertiary, true).apply {
+            val arrow = text("‹", 21, theme.tertiary, true).apply {
                 gravity = Gravity.CENTER
                 minimumWidth = dp(24)
                 tap(Color.TRANSPARENT, theme.radiusMedium, back)
@@ -360,12 +360,13 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             }
             bar.addView(arrow, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
         }
-        val label = text(title, 15, theme.onSurface, true).apply {
+        val label = text(title, 14, theme.onSurface, true).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
             setPadding(dp(2), 0, dp(4), 0)
             if (back != null) tap(Color.TRANSPARENT, theme.radiusMedium, back)
-            else if (Build.VERSION.SDK_INT >= 21 && title == str(R.string.app_name)) {
+            else if (Build.VERSION.SDK_INT >= 21 && title == str(R.string.app_name) &&
+                (!round || resources.configuration.screenWidthDp >= 220)) {
                 setCompoundDrawables(tintedIcon(R.drawable.ic_code, theme.tertiary), null, null, null)
                 compoundDrawablePadding = dp(4)
             }
@@ -382,11 +383,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     }
 
     fun tabs(labels: List<String>, current: Int, select: (Int) -> Unit) {
-        val track = TabStrip(context).apply {
-            background = shape(theme.surfaceContainerHighest, 40, null)
-            val pad = dp(1)
-            setPadding(pad, pad, pad, pad)
-        }
+        val track = TabStrip(context)
         labels.forEachIndexed { index, name ->
             val item = text(name, 13, theme.onSurfaceVariant, true).apply {
                 gravity = Gravity.CENTER
@@ -395,7 +392,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                     if (index == current) scrollToTop() else select(index)
                 }
             }
-            track.addView(item, LayoutParams(0, dp(if (round) 34 else 38), 1f))
+            track.addView(item, LayoutParams(0, dp(if (round) 32 else 34), 1f))
         }
         track.bind(labels, current, theme.primary, theme.onPrimary, theme.onSurfaceVariant)
         strip = track
@@ -418,11 +415,30 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         }
     }
 
+    fun contextLine(value: String) {
+        append(text(value, 12, theme.onSurfaceVariant).apply {
+            gravity = if (round) Gravity.CENTER else Gravity.START
+            setPadding(dp(6), 0, dp(6), 0)
+        }, 2)
+    }
+
     fun repositoryTitle(name: String) {
-        append(text(name, 21, theme.onSurface, true).apply {
+        append(text(name, 18, theme.onSurface, true).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(6), 0, dp(6), dp(2))
-        })
+        }, 1)
+    }
+
+    fun repositoryActions(code: () -> Unit, tools: () -> Unit) {
+        fun item(label: String, primary: Boolean, action: () -> Unit) =
+            text(label, 13, if (primary) theme.onPrimary else theme.tertiary, true).apply {
+                gravity = Gravity.CENTER
+                minimumHeight = dp(40)
+                setPadding(dp(6), dp(3), dp(6), dp(3))
+                tap(if (primary) theme.primary else Color.TRANSPARENT, 14, action)
+            }
+        val buttons = pair(item(str(R.string.s_0329), true, code), item(str(R.string.s_0320), false, tools))
+        buttons.setPadding(dp(8), 0, dp(8), 0)
+        append(buttons, 2)
     }
 
     fun section(title: String) {
@@ -600,7 +616,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
     }
 
     fun darkModeSwitch(onChanged: () -> Unit) {
-        setting(str(R.string.s_0729), checked = !day) {
+        setting(str(R.string.s_0729), icon = R.drawable.ic_device, checked = !day) {
             prefs.toggleDarkMode()
             onChanged()
         }
@@ -618,9 +634,10 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         val active = selected == true
         val row = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(48)
-            setPadding(dp(12), dp(8), dp(11), dp(8))
-            tap(if (active) selectedFill else theme.surfaceContainerHighest, theme.radiusExtraLarge, action)
+            minimumHeight = dp(44)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            tap(if (active) selectedFill else if (day) theme.surfaceContainerHighest else theme.surfaceContainerLowest,
+                theme.radiusMedium, action)
             isSelected = active
         }
         if (icon != null || swatch != null) {
@@ -628,11 +645,9 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                 if (icon != null) {
                     setImageResource(icon)
                     setColorFilter(if (active) selectedInk else theme.tertiary)
-                    background = shape(if (active) selectedFill else theme.secondaryContainer, 20, null)
-                    setPadding(dp(5), dp(5), dp(5), dp(5))
                 }
                 if (swatch != null) background = shape(swatch, 20, null)
-            }, LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(8) })
+            }, LayoutParams(dp(19), dp(19)).apply { marginEnd = dp(9) })
         }
         row.addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -666,7 +681,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
                 importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             })
         }
-        append(row, if (compact) 3 else 5)
+        append(row, if (compact) 2 else 3)
     }
 
     /** GitHub Actions run graph: grouped job cards, status icons, durations and dot connectors. */
@@ -815,11 +830,11 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         val card = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(48)
-            val pad = dp(if (compact) 6 else 10)
+            val pad = dp(if (repo) (if (compact) 4 else 7) else if (compact) 6 else 10)
             setPadding(dp(12), pad, dp(12), pad)
             if (action == null) background = shape(theme.surfaceContainerLowest, theme.radiusLarge)
             else if (repo) tap(if (day) theme.surfaceContainerHighest else theme.surfaceContainerHigh,
-                theme.radiusExtraLarge, action)
+                theme.radiusLarge, action)
             else tap(theme.surfaceContainerLowest, theme.radiusLarge, action)
         }
         if (icon != null) {
@@ -834,43 +849,38 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         }
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            if (owner.isNotBlank()) {
-                addView(text(if (saved) str(R.string.s_0732, owner) else owner, 11,
-                    theme.tertiary, true).apply {
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
+            val heading = text(title, if (repo) 16 else 14, theme.onSurface, true).apply {
+                if (repo) {
+                    val byline = if (saved) str(R.string.s_0732, owner) else owner
+                    val label = android.text.SpannableString("$title  $byline")
+                    val start = title.length + 2
+                    label.setSpan(android.text.style.RelativeSizeSpan(.72f), start, label.length, 0)
+                    label.setSpan(android.text.style.ForegroundColorSpan(theme.tertiary), start, label.length, 0)
+                    text = label
                     if (Build.VERSION.SDK_INT >= 21) {
                         setCompoundDrawables(tintedIcon(R.drawable.ic_repo, theme.tertiary), null, null, null)
                         compoundDrawablePadding = dp(5)
                     }
-                    setPadding(0, 0, 0, dp(2))
-                })
-            }
-            addView(text(title, if (repo) 18 else 14, if (day && owner.isNotBlank()) theme.tertiary else theme.onSurface, true).apply {
+                }
                 if (action != null) {
-                    maxLines = 2
+                    maxLines = if (repo) 3 else 2
                     ellipsize = TextUtils.TruncateAt.END
                 }
-            })
+            }
+            addView(heading)
             if (caption.isNotBlank()) addView(text(caption, 12, theme.onSurfaceVariant).apply {
-                setPadding(0, dp(4), 0, 0)
+                setPadding(0, dp(if (repo) 2 else 4), 0, 0)
                 if (action != null) {
-                    maxLines = if (compact) 1 else 3
+                    maxLines = if (compact) 1 else if (repo) 2 else 3
                     ellipsize = TextUtils.TruncateAt.END
                 }
             })
             if (meta.isNotBlank()) addView(text(meta, 11, if (repo) theme.onSurface else theme.onSurfaceVariant, repo).apply {
-                if (repo) {
-                    background = shape(if (day) theme.surface else theme.surfaceContainerHighest, 12, null)
-                    setPadding(dp(7), dp(3), dp(7), dp(3))
-                    layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                        topMargin = dp(6)
-                    }
-                } else setPadding(0, dp(6), 0, 0)
+                setPadding(0, dp(if (repo) 3 else 6), 0, 0)
             })
         }
         card.addView(body, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        append(card, if (compact) 3 else 5)
+        append(card, if (compact) 3 else if (repo) 4 else 5)
     }
 }
 
