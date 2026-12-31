@@ -383,7 +383,7 @@ internal class Community(
                         }
                     }
                     if (pull) {
-                        page.setting(str(R.string.s_0155)) { files("$itemPath/files") }
+                        page.setting("文件改动 · 快捷审查", icon = R.drawable.ic_pull) { quickReview(name, number) }
                         page.setting(str(R.string.s_0182)) {
                             listing(str(R.string.s_0182), "$itemPath/reviews") { list, review ->
                                 val who = review.optJSONObject("user")?.optString("login").orEmpty()

@@ -1,0 +1,75 @@
+package dev.wristgit
+
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.IOException
+
+class ReviewTest {
+    private fun pr() = JSONObject().put("number", 17).put("state", "open").put("changed_files", 3001)
+        .put("head", JSONObject().put("sha", "a".repeat(40)))
+        .put("base", JSONObject().put("sha", "b".repeat(40)))
+    private val target = reviewTarget("owner/repo", 17, pr())
+
+    @Test fun exactEndpointAndExplicitEventForAllThreeActions() {
+        for (event in ReviewEvent.values()) {
+            val text = if (event == ReviewEvent.APPROVE) "" else "意见\n第二行"
+            val sent = target.submit(event, text, {
+                assertEquals("/repos/owner/repo/pulls/17", it)
+                pr()
+            }) { path, data ->
+                assertEquals("/repos/owner/repo/pulls/17/reviews", path)
+                assertEquals("a".repeat(40), data.getString("commit_id"))
+                assertEquals(event.name, data.getString("event"))
+                assertEquals(text, data.optString("body"))
+                "OK"
+            }
+            assertEquals("OK", sent)
+        }
+        assertEquals(listOf("COMMENT", "REQUEST_CHANGES", "APPROVE"), ReviewEvent.values().map { it.name })
+    }
+
+    @Test fun invalidCommentsOrStaleVersionsCannotWrite() {
+        for (event in listOf(ReviewEvent.COMMENT, ReviewEvent.REQUEST_CHANGES)) {
+            assertThrows(IllegalArgumentException::class.java) { target.payload(event, " \n") }
+        }
+        val head = pr().apply { getJSONObject("head").put("sha", "c".repeat(40)) }
+        val base = pr().apply { getJSONObject("base").put("sha", "c".repeat(40)) }
+        for (changed in listOf(head, base, pr().put("state", "closed"))) {
+            assertThrows(ChangeFailure::class.java) {
+                target.submit(ReviewEvent.APPROVE, "", { changed }) { _, _ -> error("stale review") }
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) { reviewTarget("owner/repo", 18, pr()) }
+    }
+
+    @Test fun networkFailureNeverRetriesAndDeniedPermissionIsClear() {
+        var writes = 0
+        assertThrows(IOException::class.java) {
+            target.submit(ReviewEvent.COMMENT, "OK", { pr() }) { _, _ ->
+                writes++
+                throw IOException()
+            }
+        }
+        assertEquals(1, writes)
+        val failure = assertThrows(ChangeFailure::class.java) {
+            target.submit(ReviewEvent.COMMENT, "OK", { pr() }) { _, _ -> throw ChangeFailure("403", 403) }
+        }
+        assertTrue(failure.message!!.contains("权限"))
+    }
+
+    @Test fun filesAreBoundedByGithubLimit() {
+        assertEquals("/repos/owner/repo/pulls/17/files?per_page=20&page=150", target.filesPath(150))
+        assertThrows(IllegalArgumentException::class.java) { target.filesPath(151) }
+        assertThrows(IllegalArgumentException::class.java) { target.filesPath(0) }
+    }
+
+    @Test fun wideSquarePairsChangesButPreservesContext() {
+        assertFalse(splitReview(true, 400, 1f))
+        assertFalse(splitReview(false, 200, 1f))
+        assertFalse(splitReview(false, 280, 1.3f))
+        assertTrue(splitReview(false, 280, 1f))
+        assertEquals(listOf("@@" to "@@", "-one" to "+new", "-two" to "", " line" to " line",
+            "" to "+three", "-four" to ""), reviewRows("@@\n-one\n-two\n+new\n line\n+three\n-four\n"))
+    }
+}
