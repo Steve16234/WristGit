@@ -6,7 +6,8 @@ import org.json.JSONObject
 internal class RunScreen(
     private val browser: RepositoryBrowser,
     private val repo: String,
-    private val token: String
+    private val token: String,
+    private val community: Community? = null
 ) {
     private val activity = browser.activity
 
@@ -50,12 +51,31 @@ internal class RunScreen(
     /** Run detail with its own refresh; a run opened from any list lands here. */
     fun detail(run: JSONObject, title: String = str(R.string.s_0643, (run.optInt("run_number")))) {
         browser.open(title) { page ->
-            fun refresh() {
+            fun display(current: JSONObject?) {
                 page.resetBody()
-                page.button(str(R.string.s_0644)) { refresh() }
-                diagram(page, run, 1) { artifacts(page, run) }
+                if (current == null) {
+                    read(page, { GitHub.get(ciRunPath(repo, run.getLong("id")), token) }) { display(it) }
+                    return
+                }
+                page.contextLine("$repo · ${runState(current)}")
+                val action = ciAction(current)
+                val account = community
+                if (action != null && account != null && account.signedIn) {
+                    page.actions(str(R.string.s_0090), action.label, false, { display(null) }) {
+                        val target = "$repo\n#${current.optInt("run_number")} · ID ${current.getLong("id")}" +
+                            "\n第 ${current.getInt("run_attempt")} 次 · ${current.text("name")}" +
+                            "\n${current.text("head_branch")}"
+                        account.confirm(page, action.label, target, {
+                            submitCiAction(repo, current, action,
+                                { GitHub.get(it, token) }, { GitHub.change(it, token, "POST") })
+                        }, onUnconfirmed = { display(null) }, success = "请求已受理，请刷新查看进度") {
+                            display(null)
+                        }
+                    }
+                } else page.button(str(R.string.s_0644)) { display(null) }
+                diagram(page, current, 1) { artifacts(page, current) }
             }
-            refresh()
+            display(run)
         }
     }
 
@@ -72,6 +92,12 @@ internal class RunScreen(
         }) { (graph, more) ->
             if (graph.nodes.isEmpty()) page.message(str(R.string.s_0646))
             else {
+                graph.nodes.map { it.job }.filter { jobOutcome(it) == JobOutcome.FAILURE }.forEach { job ->
+                    val step = failedStep(job)
+                    val label = if (step == null) "查看任务日志"
+                        else "步骤 ${step.optInt("number")} · ${step.text("name")} · 查看日志"
+                    page.setting("失败 · ${job.text("name")}", label) { jobLogs(job, step) }
+                }
                 page.message(if (!graph.resolved && graph.nodes.size > 1) str(R.string.s_0647) else str(R.string.s_0648), 12)
                 page.jobDiagram(
                     graph,

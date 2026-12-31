@@ -76,6 +76,7 @@ internal class Session(private val prefs: SharedPreferences, private val alias: 
     }
 
     fun clear() {
+        if (alias == ALIAS) CiWatch.clear()
         login = ""
         token = ""
         persistent = false

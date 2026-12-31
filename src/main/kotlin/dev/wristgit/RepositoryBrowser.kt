@@ -80,7 +80,7 @@ internal class RepositoryBrowser(
             }) { rows ->
                 page.section(str(R.string.s_0586, repo))
                 if (rows.length() == 0) page.message(str(R.string.s_0587))
-                val screen = RunScreen(this, repo, token)
+                val screen = RunScreen(this, repo, token, social)
                 for (i in 0 until rows.length()) {
                     val run = rows.getJSONObject(i)
                     val time = beijingStamp(run.text("created_at"))

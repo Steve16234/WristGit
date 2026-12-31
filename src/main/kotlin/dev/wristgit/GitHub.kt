@@ -186,7 +186,9 @@ internal object GitHub {
                 200 -> inputStream.bufferedReader().use { it.readText() }
                 401 -> throw Answered(Unauthorized())
                 404 -> throw Answered(NotFound())
-                403, 429 -> throw Answered(IOException(str(R.string.s_0273)))
+                403 -> throw Answered(IOException(if (getHeaderField("X-RateLimit-Remaining") == "0")
+                    str(R.string.s_0273) else str(R.string.s_0229)))
+                429 -> throw Answered(IOException(str(R.string.s_0273)))
                 else -> throw Answered(IOException("GitHub HTTP $code"))
             }
         }

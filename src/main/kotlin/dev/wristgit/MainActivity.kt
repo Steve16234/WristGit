@@ -50,6 +50,7 @@ class MainActivity : Activity() {
         home = prefs[Options.start]
         applyPreferences()
         setContentView(pager)
+        CiWatch.init(this)
         session = Session(getSharedPreferences("session", MODE_PRIVATE))
         render()
         if (firstLaunch) checkForUpdate(manual = false)

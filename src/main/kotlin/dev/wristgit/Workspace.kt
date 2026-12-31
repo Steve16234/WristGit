@@ -9,6 +9,7 @@ internal fun validRepo(name: String) = runCatching { repositoryPath(name) }.isSu
 
 internal fun Community.workspace() = browser.open(str(R.string.s_0352)) { page ->
     page.shortcuts("workspace",
+        Shortcut("ci", "CI 监控", R.drawable.ic_run) { ciDashboard() },
         Shortcut("projects", str(R.string.s_0511), R.drawable.ic_issue) { projects() },
         Shortcut("gist", str(R.string.nav_gist), R.drawable.ic_code) { gists() },
         Shortcut("orgs", str(R.string.s_0756), R.drawable.ic_user) { organizations() },
