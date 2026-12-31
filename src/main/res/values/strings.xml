@@ -866,4 +866,10 @@
     <string name="duration_ms">"%1$dm %2$ds"</string>
     <string name="duration_s">"%1$ds"</string>
     <string name="dialog_dismiss_hint">"点空白处取消"</string>
+    <string name="s_0818">"→ 这段 %1$d 行代码移到了第 %2$d 行"</string>
+    <string name="s_0819">"← 这段 %1$d 行代码来自第 %2$d 行"</string>
+    <string name="s_0820">"%1$d 处移动"</string>
+    <string name="s_0821">"展开 %1$d 行"</string>
+    <string name="s_0822">"正在展开…"</string>
+    <string name="s_0823">"无法展开这段代码"</string>
 </resources>

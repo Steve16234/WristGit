@@ -264,7 +264,7 @@ internal class Community(
                     val author = commit.optJSONObject("author")
                     list.card(commit.optString("message"), author?.optString("name").orEmpty(),
                         sha.take(7) + " · " + beijingStamp(author?.optString("date").orEmpty())) {
-                        files("$path/commits/$sha", "files", paged = false)
+                        files("$path/commits/$sha", "files", paged = false, repo = name, ref = sha)
                     }
                 }
             }
@@ -279,7 +279,8 @@ internal class Community(
         }
     }
 
-    private fun files(path: String, key: String? = null, paged: Boolean = true) {
+    private fun files(path: String, key: String? = null, paged: Boolean = true,
+                      repo: String = "", ref: String? = null) {
         listing(str(R.string.s_0155), path, key, paged) { page, file ->
             val title = file.optString("filename")
             page.card(title, file.optString("status"), "+${file.optInt("additions")}  −${file.optInt("deletions")}") {
@@ -288,8 +289,25 @@ internal class Community(
                     val patch = file.text("patch")
                     if (patch.isBlank()) detail.message(str(R.string.s_0157))
                     else {
-                        detail.document(true).text = patch.take(MD_LIMIT)
-                        if (patch.length > MD_LIMIT) detail.message(str(R.string.s_0158))
+                        val removed = file.optString("status") == "removed"
+                        val load: (((List<String>?) -> Unit) -> Unit)? =
+                            if (repo.isNotBlank() && !ref.isNullOrBlank() && !removed && title.isNotBlank()) {
+                                val targetRepo = repo
+                                val targetRef = ref
+                                { done: (List<String>?) -> Unit ->
+                                    browser.pool.execute {
+                                        val lines = runCatching {
+                                            parseSource(GitHub.get(contentsPath(targetRepo, title, targetRef), token)).text
+                                        }.getOrNull()?.let { text ->
+                                            val parts = text.split('\n')
+                                            if (parts.isNotEmpty() && parts.last().isEmpty()) parts.dropLast(1) else parts
+                                        }
+                                        activity.runOnUiThread { done(lines) }
+                                    }
+                                }
+                            } else null
+                        val truncated = detail.diff(patch, load)
+                        if (truncated || patch.length > MD_LIMIT) detail.message(str(R.string.s_0158))
                     }
                 }
             }
@@ -383,7 +401,9 @@ internal class Community(
                         }
                     }
                     if (pull) {
-                        page.setting(str(R.string.s_0155)) { files("$itemPath/files") }
+                        page.setting(str(R.string.s_0155)) {
+                            files("$itemPath/files", repo = name, ref = item.optJSONObject("head")?.optString("sha"))
+                        }
                         page.setting(str(R.string.s_0182)) {
                             listing(str(R.string.s_0182), "$itemPath/reviews") { list, review ->
                                 val who = review.optJSONObject("user")?.optString("login").orEmpty()

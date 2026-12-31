@@ -28,6 +28,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextClock
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.math.roundToInt
 
 private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -503,6 +504,49 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         }
         append(view)
         return view
+    }
+
+    /** 以 GitHub unified diff 样式渲染 patch，返回是否因过长被截断。 */
+    /**
+     * GitHub 风格差异面板。传入 [load] 时，hunk 之间被折叠的代码显示为蓝色“展开 N 行”条，
+     * 点击后通过 [load] 取得完整新文件内容并展开；未传则只显示 patch 自带的内容。
+     */
+    fun diff(patch: String, load: (((List<String>?) -> Unit) -> Unit)? = null): Boolean {
+        val base = parseDiff(patch, gaps = load != null)
+        val expanded = mutableSetOf<Int>()
+        var fileLines: List<String>? = null
+        var loading = false
+        val view = DiffView(context, theme, base) { row ->
+            if (row.kind == DiffKind.MOVE_SOURCE) str(R.string.s_0818, row.movedLines, row.targetLine)
+            else str(R.string.s_0819, row.movedLines, row.targetLine)
+        }
+        if (load != null) {
+            val loader = load
+            view.onGapClick = click@{ gap ->
+                if (gap.gapStart in expanded || loading) return@click
+                val cached = fileLines
+                if (cached != null) {
+                    expanded.add(gap.gapStart)
+                    view.setDocument(expandDiff(base, cached, expanded))
+                    return@click
+                }
+                loading = true
+                view.setPendingGap(gap.gapStart)
+                loader { lines ->
+                    loading = false
+                    view.setPendingGap(0)
+                    if (lines != null) {
+                        fileLines = lines
+                        expanded.add(gap.gapStart)
+                        view.setDocument(expandDiff(base, lines, expanded))
+                    } else {
+                        Toast.makeText(context, str(R.string.s_0823), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+        append(view)
+        return base.truncated
     }
 
     fun reader(value: String, size: Int) {
