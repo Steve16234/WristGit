@@ -14,6 +14,7 @@ class SessionTest {
             when (method.name) {
                 "clear", "remove" -> proxy
                 "apply" -> null
+                "commit" -> true
                 "putString" -> {
                     assertEquals("locked", args[0])
                     proxy

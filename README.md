@@ -1,6 +1,6 @@
-# WristGit 0.7.1
+# WristGit 0.7.2
 
-面向 Android 4.4（API 19）及以上的独立第三方客户端，无需手机配对，请在联网且可用 GitHub API 的设备上使用。Android 7.0 及以下会自动启用 TLS 1.2 并补充 ISRG Root X1 证书以访问 GitHub；受系统 Keystore 限制，Android 6.0 以下登录状态仅保留在内存中，重启应用后需要重新登录。
+面向 Android 4.4（API 19）及以上的独立第三方客户端，无需手机配对，请在联网且可用 GitHub API 的设备上使用。Android 7.0 及以下会自动启用 TLS 1.2 并补充 ISRG Root X1 证书以访问 GitHub；Android 4.4–5.1 尝试使用旧版 Android Keystore 安全保存登录，Android 6.0 及以上继续使用 AES-GCM。系统安全存储不可用时默认仅保留当前会话，也可由用户明确选择兼容存储。
 
 左右滑动或点击标签切换页面，顶栏固定，滑块随下方内容同步移动。发现页默认按星标列出 Android 主题仓库。搜索支持 GitHub 仓库搜索语法，也可点选手表应用、热门安卓项目或适合新手的仓库。登录后可点「搜代码」搜索全站代码，也可在仓库工具中只搜当前仓库；GitHub 代码搜索仅索引各仓库默认分支。点「清空搜索」后显示最近 5 条搜索，可点「清除搜索记录」清除，记录仅保留在本次会话内。仓库列表优先在同一行显示仓库名和作者，长名称自动换行，并标记已收藏的项目。点仓库进入概览，点左上角箭头或标题返回。收藏仅保存在本机。Issue 和 PR 默认展示最近更新的开放条目，标签页会显示当前筛选与排序，点开查看讨论和管理选项，点「阅读全文」阅读 Markdown 正文。列表默认加载 10 条，匿名访问有频率限制。发现页和搜索结果页可在顶部下拉刷新，也可点击「加载更多」；Issue/PR 标签页可点击「加载更多」。刷新或翻页失败会保留已加载的内容并提示重试，遵守 GitHub 搜索最多 1000 条的限制。
 
@@ -96,8 +96,8 @@ journalctl -u wristgit-relay-auto-update.service -n 30 --no-pager
 
 ## 系统兼容性
 
-- **Android 4.4 / 4.4W（API 19–20）**：主题降级为系统 Holo 样式；水波纹、状态栏自定义颜色、卡片阴影等 Material 效果不可用，改为静态按压样式；下载和更新安装通过公共 Download 目录与系统安装器完成；自动启用 TLS 1.2 并补充 ISRG Root X1 根证书。
-- **Android 5.0–5.1（API 21–22）**：使用 Material 主题，功能与动画完整可用；登录状态仅保存在内存中；自动启用 TLS 1.2 并补充 ISRG Root X1 根证书；更新安装使用系统包安装器会话。
+- **Android 4.4 / 4.4W（API 19–20）**：优先尝试旧版 RSA Keystore 加密登录；主题降级为系统 Holo 样式；水波纹、状态栏自定义颜色、卡片阴影等 Material 效果不可用，改为静态按压样式；下载和更新安装通过公共 Download 目录与系统安装器完成；自动启用 TLS 1.2 并补充 ISRG Root X1 根证书。
+- **Android 5.0–5.1（API 21–22）**：使用 Material 主题，功能与动画完整可用；优先使用旧版 RSA Keystore 加密保存登录状态，失败时默认仅存内存；自动启用 TLS 1.2 并补充 ISRG Root X1 根证书；更新安装使用系统包安装器会话。
 - **Android 6.0–7.0（API 23–24）**：首次下载需授予存储权限；登录凭据使用 Android Keystore 加密保存；自动启用 TLS 1.2 并补充 ISRG Root X1 根证书。
 - **Android 7.1 及以上（API 25+）**：使用系统默认 TLS 与根证书，无需额外补充；Android 8.0 及以上更新安装需允许「安装未知应用」，并可调节表冠滚动步长。
 
@@ -116,7 +116,7 @@ journalctl -u wristgit-relay-auto-update.service -n 30 --no-pager
 - **OAuth 设备码登录**。在手表上选择「我的 → 登录 GitHub」，在手机上打开 [github.com/login/device](https://github.com/login/device)，输入手表显示的设备码，核对应用名称 WristGit 后授权。手表会自动显示账号。请保留授权页，切换标签会取消登录。一次请求 `repo`、`user`、`notifications`、`gist`、`workflow`、`read:org`、`project`。运行 Actions 所需的 `repo` 同时授予公开和私有仓库的广泛读写权限。发现和搜索仅展示公开仓库。私有仓库在工作台单独展示。已有账号可在「我的 → 账号管理 → 重新授权常用功能」更新授权，无需先退出。令牌到期后需重新登录。
 - **令牌登录**。在 [GitHub 设置](https://github.com/settings/personal-access-tokens/new) 创建短期 fine-grained token，仅选择所需公开仓库；浏览用只读权限，发布 Issue 可为选定仓库授予 Issues: write。在手表输入该令牌，应用通过 GitHub /user 验证身份。不要将凭据发给任何人。请勿授予不必要的权限或私有仓库访问权限。
 
-凭据只通过 HTTPS 发往 GitHub。Android 6.0 及以上使用 Android Keystore 和 AES-GCM 保存凭据，系统不支持时仅保留在内存中；Android 6.0 以下仅保存在内存中，退出应用后需要重新登录。退出登录清除本机登录状态。如需撤销授权，请到 GitHub 设置中撤销 OAuth 授权或删除对应令牌。Android 7.0 及以下会自动启用 TLS 1.2 并补充 ISRG Root X1 证书；如果设备系统被厂商大幅修改或缺少必要加密套件，仍可能无法访问 GitHub。
+凭据只通过 HTTPS 发往 GitHub。Android 6.0 及以上使用 Android Keystore 和 AES-GCM 保存凭据，系统不支持时仅保留在内存中；Android 4.4–5.1 使用旧版 RSA Android Keystore 保护随机数据密钥，再以 AES-CBC 和 HMAC-SHA256 加密并校验登录凭据；Keystore 不可用时默认仅保留当前会话。此时可在「我的 → 账号管理 → 记住登录（兼容模式）」明确确认，将当前账号登录令牌保存到应用私有目录（不加密）。这一选项仅适合可信个人设备，Root 或设备被入侵时凭据可能泄露，可随时关闭；重新验证同一账号才沿用该授权，退出登录或切换账号会清除。兼容模式不会使离线阅读、草稿或 CI 关注名单改为明文存储，系统备份关闭。退出登录清除本机登录状态。如需撤销授权，请到 GitHub 设置中撤销 OAuth 授权或删除对应令牌。Android 7.0 及以下会自动启用 TLS 1.2 并补充 ISRG Root X1 证书；如果设备系统被厂商大幅修改或缺少必要加密套件，仍可能无法访问 GitHub。
 
 ## 发布 Issue
 

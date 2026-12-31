@@ -86,7 +86,7 @@ internal object Offline {
 
     class Scope(val session: Session, val prefs: SharedPreferences) {
         val account = session.storageName
-        @Volatile var memoryOnly = Build.VERSION.SDK_INT < 23 || (account.isNotEmpty() && !session.persistent)
+        @Volatile var memoryOnly = Build.VERSION.SDK_INT < 23 || session.compatibilityStorage || (account.isNotEmpty() && !session.persistent)
             private set
 
         val drafts = Book(true, "offline.drafts")

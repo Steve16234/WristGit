@@ -722,7 +722,7 @@
     <string name="s_0720">"检查更新"</string>
     <string name="s_0721">"启动时会自动检查 GitHub 最新发行版；有新版本可在此下载并安装。"</string>
     <string name="s_0722">"独立第三方 GitHub 客户端。收藏和偏好仅保存在本机。"</string>
-    <string name="s_0723">"Android 6.0 及以上尝试使用系统密钥库加密登录凭据，不支持时仅在内存中保留。"</string>
+    <string name="s_0723">"Android 4.4 及以上优先尝试系统密钥库加密登录凭据；不可用时默认仅保留本次会话，可在账号管理主动开启不加密的兼容存储。"</string>
     <string name="s_0724">"，已置顶，长按取消"</string>
     <string name="s_0725">"，长按置顶"</string>
     <string name="s_0726">"已取消置顶"</string>

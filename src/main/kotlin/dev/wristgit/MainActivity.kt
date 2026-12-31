@@ -51,7 +51,7 @@ class MainActivity : Activity() {
         applyPreferences()
         setContentView(pager)
         CiWatch.init(this)
-        session = Session.primary(getSharedPreferences("session", MODE_PRIVATE))
+        session = Session.primary(this, getSharedPreferences("session", MODE_PRIVATE))
         render()
         if (firstLaunch) checkForUpdate(manual = false)
     }
@@ -508,6 +508,10 @@ class MainActivity : Activity() {
                 Shortcut("favorites", str(R.string.s_0355), R.drawable.ic_watch, ::savedRepositories)
             )
             page.message(str(R.string.s_0356), 12)
+            when {
+                session.compatibilityStorage -> page.message("兼容存储已开启：登录令牌在应用私有目录中未加密。可在账号管理中关闭。", 12)
+                !session.persistent -> page.setting("记住登录（兼容模式）", "系统加密存储不可用", icon = R.drawable.ic_key, action = ::enableCompatibilityLogin)
+            }
         } else {
             if (session.locked) page.message("登录已失效。验证原账号后可恢复草稿、离线阅读和 CI 关注。", 12)
             page.button(str(R.string.s_0357), primary = true) { loginForm(false) }
@@ -679,9 +683,35 @@ class MainActivity : Activity() {
         getString(R.string.github_app_client_id).takeIf(::appClientIdValid)
             ?: config.getString("github_app_client", null)?.takeIf(::appClientIdValid)
 
+    private fun enableCompatibilityLogin() {
+        if (session.token.isBlank() || session.locked || session.persistent) return
+        val account = session.login
+        showDialogSecurely(WristDialog.confirm(this, "开启兼容存储？",
+            "系统加密存储不可用。兼容模式会将当前账号 @$account 的 GitHub 令牌保存在应用私有目录中，不加密。Root、设备被入侵或文件泄露时可能被他人使用。仅建议在可信的个人手表使用，退出登录或切换账号会清除。",
+            "开启兼容存储", "取消") {
+            if (session.login == account && !session.locked && session.enableCompatibilityStorage()) {
+                toast(if (session.compatibilityStorage) "已记住登录（兼容存储）" else "已安全加密保存登录")
+                render()
+            } else toast("未能保存登录状态")
+        })
+    }
+
+    private fun disableCompatibilityLogin() {
+        showDialogSecurely(WristDialog.confirm(this, "关闭兼容存储？",
+            "删除未加密的本地登录记录；若系统加密仍不可用，本次登录将只在内存中保留。",
+            "关闭", "取消") {
+            if (session.disableCompatibilityStorage()) {
+                toast("兼容存储已关闭")
+                render()
+            } else toast("未能关闭兼容存储，请重试")
+        })
+    }
+
     private fun accountOptions() {
         val signedIn = session.token.isNotBlank()
         val options = mutableListOf<Pair<String, () -> Unit>>()
+        if (session.compatibilityStorage) options.add("关闭兼容存储（不加密）" to ::disableCompatibilityLogin)
+        else if (signedIn && !session.persistent) options.add("记住登录（兼容模式）" to ::enableCompatibilityLogin)
         if (signedIn) options.add(str(R.string.s_0394) to { loginForm(true) })
         if (appClientId() == null || signedIn) {
             options.add(str(R.string.s_0395) to { loginForm(true, githubApp = true) })
