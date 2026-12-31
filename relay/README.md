@@ -8,6 +8,22 @@ Optional self-hosted TLS CONNECT relay for WristGit. It accepts HTTPS CONNECT on
 
 This is not a VPN, an open forward proxy, or a mirror. It requires a host with working Internet access and DNS. It can run as a native systemd service (systemd 245+, no Docker) or in Docker with the Compose plugin. The relay does not guarantee faster GitHub connections; measure from the watch.
 
+## 一键部署 / One-command install
+
+全新服务器（root SSH、Linux x86_64/arm64、systemd 245+；无 Docker、无 Go）：下载已测试的 CI 二进制并启用定时自动更新。安装器拒绝覆盖任何现有线路和证书；仅绑定线路端口 TCP 14312，不修改防火墙。运行前请确认共享主机的端口使用许可。 / Fresh host only; uses a CI-built binary, refuses to overwrite an existing installation, and enables the update timer.
+
+```bash
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL https://raw.githubusercontent.com/Steve16234/WristGit/a6411c94426757961997c1547314bcc8a2504e7f/relay/install-prebuilt.sh -o "$f" && echo "fa2f42b7f529a7204daa1bf9d7fc16962ee205ad693cef98c07bf77f2cdbd2a1  $f" | sha256sum -c - && bash "$f")
+```
+
+已有健康运行的标准 `--native` 服务，应仅启用自动更新，不重新初始化。 / For an existing healthy native service, enable automatic updates without regenerating credentials:
+
+```bash
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL https://raw.githubusercontent.com/Steve16234/WristGit/6972ce84e25d1126ce8bfadf4e581e08a4da7ae0/relay/auto-update.sh -o "$f" && echo "a72daab89d1d026c3f016956ddd748209c9c39cdd0fac3c70b292dae278d900b  $f" | sha256sum -c - && bash "$f" --install)
+```
+
+初次启用后约每五分钟检查 GitHub 发布的新服务器二进制，验证签名来源标签、SHA-256 及本机 TLS 健康状态，失败回滚。/ After installation, checks for new CI-built binaries roughly every five minutes and rolls back if local TLS checks fail.
+
 ## 更新文件服务 / Update file service
 
 `--native` 安装还会在 **14313** 端口启动独立的 HTTPS 更新文件服务，用于分发 WristGit 新版本 APK（内容与 GitHub Releases 附件相同）。它使用独立证书 `update-cert.pem`/`update-key.pem`（`update-native.sh` 在缺失时生成，证书 SAN 为服务器公网 IP；应用与 CI 固定该证书）。`GET /update/WristGit-<版本>.apk` 公开下载；`PUT` 同一路径需要 `Authorization: Bearer <relay token>`（与线路令牌相同），只接受 `WristGit-*.apk` 文件名、10 KB–128 MB 且以 APK/ZIP 文件头开始的内容，保存到 `/var/lib/wristgit-relay/updates`（由 systemd `StateDirectory=wristgit-relay` 提供可写目录）。Docker 与非 `--native` 模式不启动该服务；服务未启动或下载失败时应用回退 GitHub Releases。
@@ -45,7 +61,7 @@ The current server supports Actions job and step logs through the relay and the 
 - 更新后在手表打开已完成任务的日志验证。设置中的线路测试只检查 GitHub API。
 - After updating, open the log of a completed job on the watch to verify. The relay test in settings only checks the GitHub API.
 
-## 原生 systemd 安装（Linux 主机，无需 Docker） / Install with systemd (Linux host, no Docker)
+## 原生 systemd 手动安装（旧版源码编译方式） / Manual systemd install (legacy source build)
 
 项目自用的线路（154.222.27.191）以原生 systemd 服务运行，监听 **14312**；安装的服务单元以 `--native` 启动，因此当前服务端二进制还会启动 14313 更新文件服务（见上文）。
 

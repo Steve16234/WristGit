@@ -4,6 +4,38 @@
 
 左右滑动或点击标签切换页面，顶栏固定，滑块随下方内容同步移动。发现页默认按星标列出 Android 主题仓库。搜索支持 GitHub 仓库搜索语法，也可点选手表应用、热门安卓项目或适合新手的仓库。登录后可点「搜代码」搜索全站代码，也可在仓库工具中只搜当前仓库；GitHub 代码搜索仅索引各仓库默认分支。点「清空搜索」后显示最近 5 条搜索，可点「清除搜索记录」清除，记录仅保留在本次会话内。仓库列表优先在同一行显示仓库名和作者，长名称自动换行，并标记已收藏的项目。点仓库进入概览，点左上角箭头或标题返回。收藏仅保存在本机。Issue 和 PR 默认展示最近更新的开放条目，标签页会显示当前筛选与排序，点开查看讨论和管理选项，点「阅读全文」阅读 Markdown 正文。列表默认加载 10 条，匿名访问有频率限制。发现页和搜索结果页可在顶部下拉刷新，也可点击「加载更多」；Issue/PR 标签页可点击「加载更多」。刷新或翻页失败会保留已加载的内容并提示重试，遵守 GitHub 搜索最多 1000 条的限制。
 
+## 服务端一键部署与自动更新
+
+WristGit 自建 GitHub 加速线路支持 Linux x86_64 / arm64、systemd 245+，使用 **CI 预编译二进制**，不需要 Docker 或在服务器安装 Go。需要 HTTPS 出网、root（或 sudo）权限及 curl、Python 3、OpenSSL 等常见工具。在共享主机上请先确认允许监听 TCP 14312；脚本不修改防火墙或其他服务。
+
+### 全新服务器一键部署
+
+在 root SSH 终端执行下面命令。脚本校验安装器与 CI 二进制的 SHA-256，仅在没有现有 WristGit 部署时安装，必要时创建专属低权限服务账号，生成独立 TLS 证书与访问令牌，启动并自检服务，同时启用自动更新。**已有安装不要执行此命令。**
+
+```bash
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL https://raw.githubusercontent.com/Steve16234/WristGit/a6411c94426757961997c1547314bcc8a2504e7f/relay/install-prebuilt.sh -o "$f" && echo "fa2f42b7f529a7204daa1bf9d7fc16962ee205ad693cef98c07bf77f2cdbd2a1  $f" | sha256sum -c - && bash "$f")
+```
+
+部署成功后，在手表设置的 GitHub 加速线路里选择自定义线路，填入服务器公网地址及端口 `14312`、脚本输出的证书 SHA-256 指纹。访问令牌仅在 SSH 私下使用 `cat /etc/wristgit-relay/token` 查看，勿发送到聊天或提交到仓库。
+
+### 已有标准原生服务：一键启用自动更新
+
+不重新安装、不生成新证书或令牌。在 root SSH 终端执行一次：
+
+```bash
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL https://raw.githubusercontent.com/Steve16234/WristGit/6972ce84e25d1126ce8bfadf4e581e08a4da7ae0/relay/auto-update.sh -o "$f" && echo "a72daab89d1d026c3f016956ddd748209c9c39cdd0fac3c70b292dae278d900b  $f" | sha256sum -c - && bash "$f" --install)
+```
+
+之后服务端源码更新时，GitHub Actions 自动测试、编译并发布 Linux 二进制，服务器每约 5 分钟检查新版本，验证 SHA-256 和原有 TLS 端口后只重启 WristGit 专属服务，失败则回滚。无须向 CI 提供 SSH 密码。
+
+```bash
+systemctl status wristgit-relay --no-pager
+systemctl status wristgit-relay-auto-update.timer --no-pager
+journalctl -u wristgit-relay-auto-update.service -n 30 --no-pager
+```
+
+详细配置、Docker 备选方案、更新文件服务以及排障说明见 [服务端部署文档](relay/README.md)。自动更新仅适用于健康运行的标准 systemd `--native` 安装。
+
 ## 方屏手表工作流
 
 - **我的 → 工作台 → CI 监控**。登录后点「管理」添加最多 6 个仓库，格式为 `owner/repo`。进入监控或点「刷新」才依次查询各仓库最近一次运行。点失败的运行可直达失败步骤日志。重跑失败任务或取消运行前，请核对账号、仓库、运行编号、尝试次数和分支。需要 Actions 写权限，服务器可能拒绝已过期或状态已改变的请求。
