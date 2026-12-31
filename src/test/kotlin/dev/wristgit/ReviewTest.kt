@@ -93,6 +93,41 @@ class ReviewTest {
         assertFalse(splitReview(false, 280, 1.3f))
         assertTrue(splitReview(false, 280, 1f))
         assertEquals(listOf("@@" to "@@", "-one" to "+new", "-two" to "", " line" to " line",
-            "" to "+three", "-four" to ""), reviewRows("@@\n-one\n-two\n+new\n line\n+three\n-four\n"))
+            "" to "+three", "-four" to ""), reviewRows(reviewPages("@@\n-one\n-two\n+new\n line\n+three\n-four\n").single()).map { it.first?.raw.orEmpty() to it.second?.raw.orEmpty() })
+    }
+
+    @Test fun continuationsCannotReverseDiffDirection() {
+        val header = "@@ -1 +1 @@\n"
+        for ((prefix, suffix, expected) in listOf(
+            Triple("-", "+tail", PatchKind.REMOVE),
+            Triple("+", "-tail", PatchKind.ADD),
+            Triple(" ", "@@tail", PatchKind.CONTEXT)
+        )) {
+            for (length in 5999..6001) {
+                val body = prefix + "a".repeat(length - 1) + suffix
+                val pages = reviewPages(header + body + "\r\n")
+                val pieces = pages.flatten().drop(1)
+                assertEquals(body, pieces.joinToString("") { it.raw })
+                assertTrue(pieces.all { it.kind == expected })
+                assertTrue(pieces.last().continued)
+                assertTrue(pieces.last().display.startsWith("↳ 续行"))
+                val row = reviewRows(pages.last()).first()
+                assertEquals(expected != PatchKind.ADD, row.first != null)
+                assertEquals(expected != PatchKind.REMOVE, row.second != null)
+            }
+        }
+        val original = header + "-" + "a".repeat(5987) + "+tail\n+new\n"
+        assertEquals(listOf(PatchKind.HEADER, PatchKind.REMOVE, PatchKind.ADD),
+            reviewPages(original).flatten().map { it.kind })
+    }
+
+    @Test fun pageLimitsAndSurrogates() {
+        assertTrue(reviewPages("").isEmpty())
+        val long = "+" + "a".repeat(5998) + "🌙" + "x".repeat(12000)
+        val lines = reviewPages(long).flatten()
+        assertEquals(long, lines.joinToString("") { it.raw })
+        assertFalse(lines.any { it.raw.last().isHighSurrogate() })
+        assertEquals(listOf(80, 1), reviewPages(" line\n".repeat(81)).map { it.size })
+        assertEquals(1, reviewPages("x".repeat(6000) + "\r\n").size)
     }
 }

@@ -72,7 +72,7 @@ private class ReviewSession(val community: Community, val target: ReviewTarget) 
         val position = (number - 1) * PAGE_SIZE + index + 1
         val config = page.resources.configuration
         val wide = splitReview(page.round, config.screenWidthDp, config.fontScale * md3Theme(page.context).font)
-        val chunks = sourceChunks(file.patch)
+        val chunks = reviewPages(file.patch)
         var split = wide
         fun move(step: Int) {
             if (index + step in items.indices) diff(page, number, items, index + step)
@@ -92,7 +92,7 @@ private class ReviewSession(val community: Community, val target: ReviewTarget) 
                     display(part)
                 })
                 if (chunks.size > 1) page.contextLine("差异 ${part + 1} / ${chunks.size}")
-                page.showPatch(chunks[part].value, split)
+                page.showPatch(chunks[part], split)
                 if (part < chunks.lastIndex) page.button("下一段") { display(part + 1) }
                 if (part > 0) page.button("上一段") { display(part - 1) }
             }
@@ -147,20 +147,21 @@ private class ReviewSession(val community: Community, val target: ReviewTarget) 
     }
 }
 
-private fun TerminalPage.showPatch(patch: String, split: Boolean) {
+private fun TerminalPage.showPatch(lines: List<PatchLine>, split: Boolean) {
     val theme = md3Theme(context)
-    fun color(line: String) = when {
-        line.startsWith('+') -> theme.primary
-        line.startsWith('-') -> theme.error
-        line.startsWith("@@") -> theme.tertiary
+    fun color(kind: PatchKind?) = when (kind) {
+        PatchKind.ADD -> theme.primary
+        PatchKind.REMOVE -> theme.error
+        PatchKind.HEADER -> theme.tertiary
         else -> theme.onSurface
     }
     if (!split) {
-        val styled = SpannableString(patch)
+        val styled = SpannableString(lines.joinToString("\n") { it.display })
         var start = 0
-        for (line in patch.split('\n')) {
-            if (line.isNotEmpty()) styled.setSpan(ForegroundColorSpan(color(line)), start, start + line.length, 0)
-            start += line.length + 1
+        for (line in lines) {
+            val end = start + line.display.length
+            if (end > start) styled.setSpan(ForegroundColorSpan(color(line.kind)), start, end, 0)
+            start = end + 1
         }
         document(true).text = styled
         return
@@ -172,15 +173,15 @@ private fun TerminalPage.showPatch(patch: String, split: Boolean) {
     }
     val gap = (resources.displayMetrics.density * 4).toInt()
     grid.setPadding(gap, gap, gap, gap)
-    for ((left, right) in reviewRows(patch)) {
+    for ((left, right) in reviewRows(lines)) {
         val row = LinearLayout(context)
         for (line in listOf(left, right)) row.addView(TextView(context).apply {
-            text = line
+            text = line?.display.orEmpty()
             typeface = Typeface.MONOSPACE
             textSize = 12f * theme.font
             includeFontPadding = false
             setPadding(gap, 0, gap, 0)
-            setTextColor(color(line))
+            setTextColor(color(line?.kind))
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         grid.addView(row)
     }

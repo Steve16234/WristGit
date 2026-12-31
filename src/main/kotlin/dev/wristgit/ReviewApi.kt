@@ -70,24 +70,65 @@ internal fun reviewTarget(repo: String, number: Int, pr: JSONObject): ReviewTarg
 internal fun splitReview(round: Boolean, widthDp: Int, fontScale: Float) =
     !round && widthDp >= 240 * maxOf(1f, fontScale)
 
-/** Adjacent removal/addition blocks share rows. Never pair across a hunk or context line. */
-internal fun reviewRows(patch: String): List<Pair<String, String>> {
-    val rows = mutableListOf<Pair<String, String>>()
-    val lines = patch.removeSuffix("\n").split('\n')
+internal enum class PatchKind { ADD, REMOVE, HEADER, CONTEXT }
+
+internal data class PatchLine(val kind: PatchKind, val raw: String, val continued: Boolean) {
+    val display get() = if (continued) "↳ 续行 · $raw" else raw
+}
+
+/** Classify each physical line once. Only oversized lines may cross a page boundary. */
+internal fun reviewPages(patch: String): List<List<PatchLine>> {
+    val pages = mutableListOf<List<PatchLine>>()
+    var page = mutableListOf<PatchLine>()
+    var used = 0
+    var start = 0
+    while (start < patch.length) {
+        val kind = when {
+            patch.startsWith("+", start) -> PatchKind.ADD
+            patch.startsWith("-", start) -> PatchKind.REMOVE
+            patch.startsWith("@@", start) -> PatchKind.HEADER
+            else -> PatchKind.CONTEXT
+        }
+        val newline = patch.indexOf('\n', start).let { if (it < 0) patch.length else it }
+        val end = if (newline > start && patch[newline - 1] == '\r') newline - 1 else newline
+        var from = start
+        do {
+            var to = minOf(from + 6000, end)
+            if (to < end && patch[to - 1].isHighSurrogate() && patch[to].isLowSurrogate()) to--
+            val length = to - from
+            if (page.isNotEmpty() && (page.size == 80 || used + 1 + length > 6000)) {
+                pages.add(page)
+                page = mutableListOf()
+                used = 0
+            }
+            if (page.isNotEmpty()) used++
+            page.add(PatchLine(kind, patch.substring(from, to), from != start))
+            used += length
+            from = to
+        } while (from < end)
+        start = newline + 1
+    }
+    if (page.isNotEmpty()) pages.add(page)
+    return pages
+}
+
+/** Keep each side aligned without inferring a change from continuation text. */
+internal fun reviewRows(lines: List<PatchLine>): List<Pair<PatchLine?, PatchLine?>> {
+    val rows = mutableListOf<Pair<PatchLine?, PatchLine?>>()
     var i = 0
     while (i < lines.size) {
-        if (!lines[i].startsWith('-') && !lines[i].startsWith('+')) {
+        if (lines[i].kind != PatchKind.REMOVE && lines[i].kind != PatchKind.ADD) {
             rows.add(lines[i] to lines[i])
             i++
             continue
         }
         val start = i
-        while (i < lines.size && lines[i].startsWith('-')) i++
+        while (i < lines.size && lines[i].kind == PatchKind.REMOVE) i++
         val added = i
-        while (i < lines.size && lines[i].startsWith('+')) i++
+        while (i < lines.size && lines[i].kind == PatchKind.ADD) i++
         repeat(maxOf(added - start, i - added)) { offset ->
-            val left = if (start + offset < added) lines[start + offset] else ""
-            val right = if (added + offset < i) lines[added + offset] else ""
+            val left = if (start + offset < added) lines[start + offset] else null
+            val right = if (added + offset < i) lines[added + offset] else null
             rows.add(left to right)
         }
     }
