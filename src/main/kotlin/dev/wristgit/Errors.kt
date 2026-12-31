@@ -55,6 +55,7 @@ internal fun errorHint(error: Throwable): String {
  * cannot duplicate it. Timeouts, disconnects and 5xx stay unconfirmed.
  */
 internal fun definiteFailure(error: Throwable): Boolean {
+    if (error is ReviewNotSent) return true
     if (error is IssueRejected || error is GitHub.NotFound || error is GitHub.Unauthorized) return true
     val code = (error as? ChangeFailure)?.code ?: return false
     return code in 400..499 && code != 408

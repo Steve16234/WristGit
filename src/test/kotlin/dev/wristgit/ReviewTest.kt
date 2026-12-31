@@ -58,6 +58,29 @@ class ReviewTest {
         assertTrue(failure.message!!.contains("权限"))
     }
 
+    @Test fun failedPreflightKeepsReviewAndOnlyExplicitRetryPosts() {
+        var posts = 0
+        val write = { _: String, data: JSONObject -> posts++; data.getString("body") }
+        for (failure in listOf(IOException(), java.net.SocketTimeoutException())) {
+            val error = assertThrows(ReviewNotSent::class.java) {
+                target.submit(ReviewEvent.COMMENT, "意见", { throw failure }, write)
+            }
+            assertTrue(definiteFailure(error))
+            assertTrue(userMessage(error).contains("已保留"))
+        }
+        assertEquals(0, posts)
+        assertEquals("意见", target.submit(ReviewEvent.COMMENT, "意见", { pr() }, write))
+        assertEquals(1, posts)
+        val error = assertThrows(java.net.SocketTimeoutException::class.java) {
+            target.submit(ReviewEvent.APPROVE, "", { pr() }) { _, _ ->
+                posts++
+                throw java.net.SocketTimeoutException()
+            }
+        }
+        assertFalse(definiteFailure(error))
+        assertEquals(2, posts)
+    }
+
     @Test fun filesAreBoundedByGithubLimit() {
         assertEquals("/repos/owner/repo/pulls/17/files?per_page=20&page=150", target.filesPath(150))
         assertThrows(IllegalArgumentException::class.java) { target.filesPath(151) }

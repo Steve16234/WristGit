@@ -2,6 +2,9 @@ package dev.wristgit
 
 import org.json.JSONObject
 
+internal class ReviewNotSent(cause: Throwable) :
+    java.io.IOException("未能核对 PR 版本，审查意见已保留，请重试", cause)
+
 internal enum class ReviewEvent(val label: String) {
     COMMENT("仅评论"), REQUEST_CHANGES("请求修改"), APPROVE("批准")
 }
@@ -39,7 +42,13 @@ internal data class ReviewTarget(val repo: String, val number: Int, val sha: Str
     fun submit(event: ReviewEvent, body: String, read: (String) -> JSONObject,
                post: (String, JSONObject) -> String): String {
         val data = payload(event, body)
-        verify(read(path))
+        try {
+            verify(read(path))
+        } catch (error: Exception) {
+            // Preserve the existing sign-in, missing PR and stale-version paths.
+            if (error is GitHub.Unauthorized || error is GitHub.NotFound || error is ChangeFailure) throw error
+            throw ReviewNotSent(error)
+        }
         return try {
             post("$path/reviews", data)
         } catch (e: ChangeFailure) {
