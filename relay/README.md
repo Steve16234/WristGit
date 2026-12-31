@@ -22,7 +22,7 @@ This is not a VPN, an open forward proxy, or a mirror. It requires a host with w
 (f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL https://raw.githubusercontent.com/Steve16234/WristGit/6972ce84e25d1126ce8bfadf4e581e08a4da7ae0/relay/auto-update.sh -o "$f" && echo "a72daab89d1d026c3f016956ddd748209c9c39cdd0fac3c70b292dae278d900b  $f" | sha256sum -c - && bash "$f" --install)
 ```
 
-初次启用后约每五分钟检查 GitHub 发布的新服务器二进制，验证签名来源标签、SHA-256 及本机 TLS 健康状态，失败回滚。/ After installation, checks for new CI-built binaries roughly every five minutes and rolls back if local TLS checks fail.
+初次启用后约每五分钟检查 GitHub 发布的新服务器二进制，核对 CI 发布者与源码标签、SHA-256 及本机 TLS 健康状态，失败回滚。/ After installation, checks for new CI-built binaries roughly every five minutes and rolls back if local TLS checks fail.
 
 ## 更新文件服务 / Update file service
 
