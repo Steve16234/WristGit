@@ -1,4 +1,4 @@
-# WristGit 0.6.28
+# WristGit 0.6.29
 
 面向 Android 4.4（API 19）及以上的独立第三方客户端，无需手机配对，请在联网且可用 GitHub API 的设备上使用。Android 7.0 及以下会自动启用 TLS 1.2 并补充 ISRG Root X1 证书以访问 GitHub；受系统 Keystore 限制，Android 6.0 以下登录状态仅保留在内存中，重启应用后需要重新登录。
 

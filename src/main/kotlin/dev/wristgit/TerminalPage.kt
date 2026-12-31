@@ -131,7 +131,7 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
         navigation.visibility = if (available < dp(120) && findFocus() is EditText) GONE else VISIBLE
         val navSide = if (round) w / 9 else side
         navigation.setPadding(navSide, if (round) w / 16 else dp(2), navSide, 0)
-        rows.setPadding(side, 0, side, if (round) w / 4 else dp(16))
+        rows.setPadding(side, 0, side, if (round) w * 3 / 10 else dp(16))
         footerView?.setPadding(side, dp(2), side, dp(2))
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
@@ -852,11 +852,21 @@ internal class TerminalPage(context: Context) : LinearLayout(context) {
             val heading = text(title, if (repo) 16 else 14, theme.onSurface, true).apply {
                 if (repo) {
                     val byline = if (saved) str(R.string.s_0732, owner) else owner
-                    val label = android.text.SpannableString("$title  $byline")
-                    val start = title.length + 2
-                    label.setSpan(android.text.style.RelativeSizeSpan(.72f), start, label.length, 0)
-                    label.setSpan(android.text.style.ForegroundColorSpan(theme.tertiary), start, label.length, 0)
-                    text = label
+                    // Keep the owner visible even when a long repository name fills the row.
+                    contentDescription = "$title  $byline"
+                    text = contentDescription
+                    addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+                        if (right - left == oldRight - oldLeft) return@addOnLayoutChangeListener
+                        val available = right - left - compoundPaddingLeft - compoundPaddingRight
+                        if (available <= 0) return@addOnLayoutChangeListener
+                        val name = TextUtils.ellipsize(title, paint, available.toFloat(), TextUtils.TruncateAt.MIDDLE)
+                        val inline = paint.measureText("$title  ") + paint.measureText(byline) * .72f <= available
+                        val prefix = if (inline) "$name  " else "$name\n"
+                        val label = android.text.SpannableString(prefix + byline)
+                        label.setSpan(android.text.style.RelativeSizeSpan(.72f), prefix.length, label.length, 0)
+                        label.setSpan(android.text.style.ForegroundColorSpan(theme.tertiary), prefix.length, label.length, 0)
+                        text = label
+                    }
                     if (Build.VERSION.SDK_INT >= 21) {
                         setCompoundDrawables(tintedIcon(R.drawable.ic_repo, theme.tertiary), null, null, null)
                         compoundDrawablePadding = dp(5)
