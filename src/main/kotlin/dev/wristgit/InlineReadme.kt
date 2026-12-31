@@ -27,6 +27,7 @@ internal fun TerminalPage.inlineReadme(
     openForkPull: ((String, String) -> Unit)? = null
 ) {
     val accent = Preferences(activity)[Options.palette].light
+    val offline = Offline.current
     var forkShown = false
     fun load() {
         val status = loading(str(R.string.s_0281))
@@ -48,6 +49,13 @@ internal fun TerminalPage.inlineReadme(
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed || !active()) return@runOnUiThread
                 removeStatus(status)
+                if (info != null) {
+                    val key = OfflineKey(OfflineKind.REPO, api.repo)
+                    val description = if (info.isNull("description")) "" else info.optString("description")
+                    val branch = info.optString("default_branch")
+                    offline?.files?.update(key, OfflineItem(key, description, "默认分支 · $branch"))
+                }
+                if (file != null) offline?.save(api.repo, file, readme = true)
                 if (fork != null && !forkShown) {
                     forkShown = true
                     val sync = syncFork

@@ -397,7 +397,8 @@ internal class Community(
                         page.button(str(R.string.s_0183), primary = true) {
                             browser.open(str(R.string.s_0183)) { editor ->
                                 editor.section(target)
-                                val body = editor.markdownField(browser, str(R.string.s_0184), title = str(R.string.s_0185))
+                                val body = editor.markdownField(browser, str(R.string.s_0184), title = str(R.string.s_0185), autoSave = true)
+                                val submitted = editor.autoDraft(OfflineKey(OfflineKind.COMMENT, name, number.toString()), body)
                                 editor.button(str(R.string.s_0186), primary = true) {
                                     val value = body.text.toString()
                                     if (value.isBlank()) {
@@ -407,6 +408,7 @@ internal class Community(
                                         confirm(editor, str(R.string.s_0186), "$target\n$value", {
                                             GitHub.change("$path/comments", token, "POST", JSONObject().put("body", value))
                                         }) {
+                                            submitted()
                                             editor.resetBody()
                                             editor.message(str(R.string.s_0188))
                                             editor.button(str(R.string.s_0189)) { browser.back() }
@@ -510,7 +512,8 @@ internal class Community(
             read(page, { GitHub.get(path, token) }) { item ->
                 page.section(target)
                 val title = page.field(str(R.string.s_0207)).apply { setText(item.text("title")) }
-                val body = page.markdownField(browser, str(R.string.s_0208), item.text("body"), str(R.string.s_0209))
+                val body = page.markdownField(browser, str(R.string.s_0208), item.text("body"), str(R.string.s_0209), autoSave = true)
+                val submitted = page.autoDraft(OfflineKey(OfflineKind.EDIT, target, path), body, title)
                 page.button(str(R.string.s_0210), primary = true) {
                     val draft = try {
                         IssueDraft(title.text.toString(), body.text.toString()).payload()
@@ -521,6 +524,7 @@ internal class Community(
                     confirm(page, str(R.string.s_0210), "$target\n${draft.getString("title")}", {
                         GitHub.change(path, token, "PATCH", draft)
                     }) {
+                        submitted()
                         page.resetBody()
                         page.message(str(R.string.s_0211))
                         refresh()

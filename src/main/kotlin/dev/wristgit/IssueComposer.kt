@@ -7,7 +7,8 @@ package dev.wristgit
 internal fun Community.composeIssue(repo: String, onCreated: () -> Unit) = browser.open(str(R.string.s_0300)) { page ->
     page.section(repo)
     val title = page.field(str(R.string.s_0301))
-    val body = page.markdownField(browser, str(R.string.s_0302))
+    val body = page.markdownField(browser, str(R.string.s_0302), autoSave = true)
+    val submitted = page.autoDraft(OfflineKey(OfflineKind.ISSUE, repo), body, title)
     page.button(str(R.string.s_0303), primary = true) {
         val titleText = title.text.toString()
         val bodyText = body.text.toString()
@@ -23,6 +24,7 @@ internal fun Community.composeIssue(repo: String, onCreated: () -> Unit) = brows
         confirm(page, str(R.string.s_0305), "@$login → $repo\n\n${titleText.trim()}", {
             GitHub.createIssue(repo, token, draft).toString()
         }, onUnconfirmed = onCreated) { response ->
+            submitted()
             val number = response.toIntOrNull()
             toast(if (number != null) str(R.string.s_0306, number) else str(R.string.s_0307))
             onCreated()

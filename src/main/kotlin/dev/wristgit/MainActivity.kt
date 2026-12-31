@@ -530,6 +530,7 @@ class MainActivity : Activity() {
         }
         if (session.token.isBlank()) page.setting(str(R.string.s_0355), favorites.all.size.toString(),
             icon = R.drawable.ic_star, action = ::savedRepositories)
+        page.setting("离线阅读", icon = R.drawable.ic_file) { browse { offlineLibrary() } }
         page.actions(str(R.string.s_0360), str(R.string.s_0361), false, ::openSettings) { browse { tasks() } }
         page.setting(if (session.token.isBlank()) str(R.string.s_0362) else str(R.string.s_0363),
             icon = R.drawable.ic_key, action = ::accountOptions)

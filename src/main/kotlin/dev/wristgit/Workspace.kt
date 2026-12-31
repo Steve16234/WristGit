@@ -77,6 +77,7 @@ internal fun Community.editProfile(refresh: () -> Unit) = browser.open(str(R.str
 internal fun Community.privateRepository(name: String) {
     val root = repositoryPath(name)
     val api = RepositoryApi(name, token)
+    val offline = Offline.current
     fun directory(path: String, ref: String?) {
         browser.open(path.substringAfterLast('/').ifBlank { str(R.string.s_0604) }) { page ->
             read(page, { api.directory(path, ref) }) { entries ->
@@ -95,6 +96,7 @@ internal fun Community.privateRepository(name: String) {
                         } else page.setting(entry.name, bytesLabel(entry.size)) {
                             browser.open(entry.name) { file ->
                                 read(file, { api.file(entry, ref) }) { source ->
+                                    offline?.save(name, source, ref)
                                     if (source.text == null) file.message(str(R.string.s_0776))
                                     else {
                                         file.document(true).text = source.text

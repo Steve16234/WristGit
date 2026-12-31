@@ -162,11 +162,12 @@ private fun prefixLines(text: String, from: Int, to: Int, action: MarkdownAction
 /**
  * Open a dedicated Markdown editor page with a pinned symbol toolbar.
  * The result is returned to the caller's input field via [onDone];
- * leaving through the header or system back discards edits.
+ * only draft-enabled fields also mirror in-progress changes.
  */
 internal fun RepositoryBrowser.openMarkdownEditor(
     title: String,
     initial: String,
+    mirror: ((String) -> Unit)? = null,
     onDone: (String) -> Unit
 ) {
     open(title) { page ->
@@ -181,6 +182,7 @@ internal fun RepositoryBrowser.openMarkdownEditor(
             isSaveEnabled = false
             isVerticalScrollBarEnabled = true
         }
+        if (mirror != null) editor.onDraftChanged { mirror(editor.text.toString()) }
         page.input(editor)
         val preview = page.document(false).apply { visibility = View.GONE }
         val previewNote = page.message(str(R.string.s_0431), 12).apply {
@@ -277,7 +279,8 @@ internal fun TerminalPage.markdownField(
     browser: RepositoryBrowser,
     hint: String,
     initial: String = "",
-    title: String = str(R.string.s_0438)
+    title: String = str(R.string.s_0438),
+    autoSave: Boolean = false
 ): EditText {
     val field = EditText(context).apply {
         this.hint = hint
@@ -293,7 +296,8 @@ internal fun TerminalPage.markdownField(
         maxLines = 6
         isSaveEnabled = false
         setOnClickListener {
-            browser.openMarkdownEditor(title, text.toString()) { value ->
+            val mirror: ((String) -> Unit)? = if (autoSave) { value -> setText(value) } else null
+            browser.openMarkdownEditor(title, text.toString(), mirror) { value ->
                 error = null
                 setText(value)
                 setSelection(text.length)

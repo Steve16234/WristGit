@@ -15,6 +15,7 @@ internal class RepositoryBrowser(
     private val unauthorized: (TerminalPage) -> Unit = {},
     private val login: String = ""
 ) {
+    private val offline = Offline.current
     private val history = mutableListOf(initial)
     private val social get() = Community(this, login, api.token, {}, unauthorized)
     private val accent = Preferences(activity)[Options.palette].light
@@ -290,6 +291,7 @@ internal class RepositoryBrowser(
     }
 
     private fun file(page: TerminalPage, source: SourceFile, ref: String? = null) {
+        offline?.save(api.repo, source, ref)
         val entry = source.entry
         val download = Download(entry.name, entry.url, entry.size)
         val content = source.text
