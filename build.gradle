@@ -37,8 +37,8 @@ android {
     defaultConfig {
         minSdk 19
         targetSdk 34
-        versionCode 39
-        versionName '0.7.2'
+        versionCode 40
+        versionName '0.7.3'
         resValue 'string', 'github_app_client_id', System.getenv('WRISTGIT_APP_CLIENT_ID') ?: 'unset'
         resValue 'string', 'oauth_client_id', System.getenv('WRISTGIT_CLIENT_ID') ?: 'Ov23liGD0O7tkylGLXak'
         resValue 'string', 'builtin_relay_token', builtinRelayToken

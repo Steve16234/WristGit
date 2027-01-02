@@ -27,8 +27,10 @@ internal class Community(
         browser.pool.execute {
             val result = runCatching(fetch)
             activity.runOnUiThread {
-                if (activity.isDestroyed || activity.isFinishing || versions[page] != id) return@runOnUiThread
+                // Local diff navigation rebuilds the same page without starting another read.
+                if (activity.isDestroyed || activity.isFinishing || status.parent == null) return@runOnUiThread
                 page.removeStatus(status)
+                if (versions[page] != id) return@runOnUiThread
                 result.fold(show) { error ->
                     if (error is GitHub.Unauthorized) {
                         page.card(str(R.string.s_0109), str(R.string.s_0110)) { unauthorized(page) }

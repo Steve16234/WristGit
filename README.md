@@ -1,4 +1,4 @@
-# WristGit 0.7.2
+# WristGit 0.7.3
 
 面向 Android 4.4（API 19）及以上的独立第三方客户端，无需手机配对，请在联网且可用 GitHub API 的设备上使用。Android 7.0 及以下会自动启用 TLS 1.2 并补充 ISRG Root X1 证书以访问 GitHub；Android 4.4–5.1 尝试使用旧版 Android Keystore 安全保存登录，Android 6.0 及以上继续使用 AES-GCM。系统安全存储不可用时默认仅保留当前会话，也可由用户明确选择兼容存储。
 
